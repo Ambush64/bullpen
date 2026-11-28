@@ -1,6 +1,6 @@
 import type { BackendDefinition } from "../core/registry.js";
 import { loadBackend } from "../core/registry.js";
-import { lintBrief, parseBriefFile, type Brief, type ParsedBrief } from "../core/brief.js";
+import { lintBrief, parseBriefFile, type ParsedBrief } from "../core/brief.js";
 import {
   collectErrors,
   collectRisks,
@@ -20,7 +20,6 @@ import {
   resolveRepoRoot,
   stageChanges,
   worktreeRelative,
-  type Workspace,
 } from "../core/workspace.js";
 
 export interface DelegateOptions {
@@ -246,5 +245,3 @@ export function describeRun(report: Report, reportPath: string): string {
     `report: ${reportPath}`,
   ].join("\n");
 }
-
-export type { Brief, Workspace };
