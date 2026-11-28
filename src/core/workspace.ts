@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { git, gitOrNull } from "../util/git.js";
 import { toPosix } from "../util/paths.js";
@@ -46,6 +46,30 @@ export function workspaceFor(repoRoot: string, runId: string): Workspace {
 
 export function worktreeRelative(workspace: Workspace): string {
   return toPosix(path.relative(workspace.repoRoot, workspace.worktree));
+}
+
+function runStatePath(repoRoot: string, runId: string): string {
+  return path.join(repoRoot, ".bullpen", "runs", runId, "state");
+}
+
+/**
+ * Land/discard are explicit actions, so they leave a tiny marker next to the
+ * report. A fresh run has no marker and is derived as pending.
+ */
+async function setRunState(repoRoot: string, runId: string, state: RunState): Promise<void> {
+  const target = runStatePath(repoRoot, runId);
+  await mkdir(path.dirname(target), { recursive: true });
+  await writeFile(target, `${state}\n`, "utf8");
+}
+
+async function readRunState(repoRoot: string, runId: string): Promise<RunState | undefined> {
+  try {
+    const value = (await readFile(runStatePath(repoRoot, runId), "utf8")).trim();
+    return value === "landed" || value === "discarded" ? value : undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
 }
 
 export async function resolveRepoRoot(cwd: string): Promise<string> {
@@ -134,6 +158,7 @@ export async function landRun(repoRoot: string, runId: string): Promise<LandResu
     repoRoot,
   );
   if (merged && merged.trim() !== "") {
+    await setRunState(repoRoot, runId, "landed");
     if (existsSync(workspace.worktree)) {
       await git(["worktree", "remove", workspace.worktree], repoRoot);
     }
@@ -146,6 +171,8 @@ export async function landRun(repoRoot: string, runId: string): Promise<LandResu
     await gitOrNull(["merge", "--abort"], repoRoot);
     throw error;
   }
+
+  await setRunState(repoRoot, runId, "landed");
 
   if (existsSync(workspace.worktree)) {
     await git(["worktree", "remove", workspace.worktree], repoRoot);
@@ -168,30 +195,20 @@ export async function discardRun(repoRoot: string, runId: string): Promise<void>
   if (branchExists) {
     await git(["branch", "-D", workspace.branch], repoRoot);
   }
+
+  await setRunState(repoRoot, runId, "discarded");
 }
 
-/**
- * Derived state, so status needs no extra state file:
- * merged branch -> landed, existing branch/worktree -> pending,
- * no branch and no worktree -> discarded.
- */
+/** Land/discard markers win; otherwise a live branch/worktree means pending. */
 export async function getRunState(repoRoot: string, runId: string): Promise<RunState> {
-  const workspace = workspaceFor(repoRoot, runId);
+  const marked = await readRunState(repoRoot, runId);
+  if (marked) return marked;
 
+  const workspace = workspaceFor(repoRoot, runId);
   const branchExists = await gitOrNull(
     ["rev-parse", "--verify", `refs/heads/${workspace.branch}`],
     repoRoot,
   );
-  if (branchExists) {
-    const merged = await gitOrNull(
-      ["branch", "--merged", "HEAD", "--list", workspace.branch],
-      repoRoot,
-    );
-    if (merged && merged.trim() !== "") {
-      return "landed";
-    }
-    return "pending";
-  }
 
-  return existsSync(workspace.worktree) ? "pending" : "discarded";
+  return branchExists || existsSync(workspace.worktree) ? "pending" : "discarded";
 }

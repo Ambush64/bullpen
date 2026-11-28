@@ -75,7 +75,10 @@ function lastMeaningfulLine(text: string): string {
 
 function classifyFailure(backend: BackendDefinition, result: ProcessResult): string {
   const haystack = `${result.stderr}\n${result.stdout}`.toLowerCase();
-  if (backend.quota.cooldown_on.some((needle) => haystack.includes(needle.toLowerCase()))) {
+  if (
+    /(^|\D)429(\D|$)|rate limit|too many requests|out of extra usage|quota/.test(haystack) ||
+    backend.quota.cooldown_on.some((needle) => haystack.includes(needle.toLowerCase()))
+  ) {
     return "rate_limited";
   }
   if (/(401|403|unauthorized|invalid api key|not logged in|authentication)/.test(haystack)) {
@@ -182,8 +185,9 @@ export async function delegate(options: DelegateOptions): Promise<DelegateResult
   const workerSummary = trimSummary(collectSummary(native.events) ?? collectText(native.events));
   const summary =
     workerSummary ||
-    failureSummary(backend, status, result, verify) ||
-    "Worker produced no summary.";
+    (status === "success"
+      ? "Worker produced no summary."
+      : failureSummary(backend, status, result, verify));
 
   const usage = collectUsage(native.events);
   const workerTokens = usage

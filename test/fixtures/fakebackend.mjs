@@ -1,0 +1,69 @@
+#!/usr/bin/env node
+// Deterministic stub worker used by the Phase 1 tests.
+// Select a behavior with FAKE_BEHAVIOR=success|429|crash|hang|badedit.
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
+
+const behavior = process.env.FAKE_BEHAVIOR ?? "success";
+const target = process.env.FAKE_TARGET ?? "target.txt";
+const prompt = process.argv[2] ?? "";
+
+function emit(payload) {
+  process.stdout.write(`${JSON.stringify(payload)}\n`);
+}
+
+function ensureTarget() {
+  if (!existsSync(target)) {
+    writeFileSync(target, "", "utf8");
+  }
+}
+
+switch (behavior) {
+  case "success": {
+    ensureTarget();
+    appendFileSync(target, "// fake edit\n", "utf8");
+    emit({
+      summary: `Fake backend completed a ${prompt.length}-character brief and edited ${target}.`,
+      risks: ["No real model was called."],
+      usage: { input: 1200, output: 80 },
+    });
+    process.exit(0);
+    break;
+  }
+
+  case "429": {
+    process.stderr.write("Error: 429 rate limit exceeded: out of extra usage\n");
+    process.exit(1);
+    break;
+  }
+
+  case "crash": {
+    process.stderr.write("TypeError: fake crash at fakebackend.mjs:1\n");
+    process.exit(2);
+    break;
+  }
+
+  case "hang": {
+    process.stdout.write("fake worker hanging\n");
+    process.on("SIGTERM", () => {
+      // Deliberately ignore SIGTERM so the runner must kill the process group.
+    });
+    setInterval(() => {}, 1000);
+    break;
+  }
+
+  case "badedit": {
+    writeFileSync(target, "BROKEN\n", "utf8");
+    emit({
+      summary: "Fake backend wrote an edit that should fail verification.",
+      risks: ["verify is expected to fail"],
+      usage: { input: 900, output: 20 },
+    });
+    process.exit(0);
+    break;
+  }
+
+  default: {
+    process.stderr.write(`unknown FAKE_BEHAVIOR: ${behavior}\n`);
+    process.exit(3);
+  }
+}
