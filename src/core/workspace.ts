@@ -112,7 +112,7 @@ export async function stageChanges(workspace: Workspace): Promise<StagedChanges>
 
   const stat = await git(["diff", "--cached", "--stat"], workspace.worktree);
   const lines = stat.split(/\r?\n/).filter((line) => line.trim() !== "");
-  const diffstat = lines.length > 0 ? (lines[lines.length - 1] ?? "") : "";
+  const diffstat = lines.length > 0 ? (lines[lines.length - 1] ?? "").trim() : "";
 
   return { files, diffstat };
 }
