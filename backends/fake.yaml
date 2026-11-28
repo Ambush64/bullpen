@@ -1,0 +1,19 @@
+id: fake
+name: Fake backend (tests)
+binary: node
+detect: "node --version"
+transport: native
+command: ["node", "{bullpen_root}/test/fixtures/fakebackend.mjs", "{prompt}"]
+prompt_via: arg
+output: json
+cost_tier: free
+trains_on_data: no
+models:
+  default: fake-1
+  alternatives: []
+quota:
+  kind: unknown
+  cooldown_on: []
+  cooldown_minutes: 0
+classes: [tests, refactor, boilerplate, docs, explore, migration, bugfix, review]
+notes: "Deterministic test worker. Behavior is selected with FAKE_BEHAVIOR=success|429|crash|hang|badedit. Never used against a real model."

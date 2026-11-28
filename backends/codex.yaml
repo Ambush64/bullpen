@@ -1,0 +1,20 @@
+id: codex
+name: Codex CLI
+binary: codex
+detect: "codex --version"
+transport: native
+acp_agent: codex
+command: ["codex", "exec", "--json", "-s", "workspace-write", "{prompt}"]
+prompt_via: arg
+output: jsonl
+cost_tier: separate_pool
+trains_on_data: maybe
+models:
+  default: cli-default
+  alternatives: []
+quota:
+  kind: rolling_window
+  cooldown_on: ["429", "rate limit", "usage limit", "quota", "out of extra usage"]
+  cooldown_minutes: 60
+classes: [tests, refactor, migration, bugfix, review, boilerplate, docs]
+notes: "Uses the user's ChatGPT plan and configured default model; no -m is passed. Codex 0.161 has no --full-auto; -s workspace-write is passed explicitly. Data training depends on the user's plan settings, so privacy:private excludes it."

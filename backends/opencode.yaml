@@ -1,0 +1,20 @@
+id: opencode
+name: OpenCode
+binary: opencode
+detect: "opencode --version"
+transport: native
+acp_agent: opencode
+command: ["opencode", "run", "--auto", "-m", "{model}", "{prompt}"]
+prompt_via: arg
+output: text
+cost_tier: free
+trains_on_data: maybe
+models:
+  default: opencode/deepseek-v4-flash-free
+  alternatives: [opencode/big-pickle, opencode/mimo-v2.5-free]
+quota:
+  kind: unknown
+  cooldown_on: ["429", "rate limit", "quota", "out of extra usage"]
+  cooldown_minutes: 60
+classes: [tests, refactor, boilerplate, docs, explore, migration, bugfix]
+notes: "Free Zen models may use data for training. --auto is required for headless edits; --format json exists but its stream shape is unverified."
