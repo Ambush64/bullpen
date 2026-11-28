@@ -127,6 +127,11 @@ export async function delegate(options: DelegateOptions): Promise<DelegateResult
   }
 
   const backend = await loadBackend(options.backend ?? "opencode");
+  if (backend.transport !== "native") {
+    throw new Error(
+      `backend ${backend.id} uses transport "${backend.transport}"; ACP is Phase 2, only native is implemented`,
+    );
+  }
   const runId = makeRunId();
   const workspace = await createWorkspace(repoRoot, runId);
   const prompt = buildPrompt(parsed);

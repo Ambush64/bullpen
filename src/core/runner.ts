@@ -80,6 +80,7 @@ export function runProcess(
     let truncated = false;
     let timedOut = false;
     let settled = false;
+    let timeoutTimer: NodeJS.Timeout | undefined;
     let killTimer: NodeJS.Timeout | undefined;
 
     const append = (current: string, chunk: Buffer): string => {
@@ -102,6 +103,7 @@ export function runProcess(
     const finish = (exitCode: number | null, signal: NodeJS.Signals | null): void => {
       if (settled) return;
       settled = true;
+      if (timeoutTimer) clearTimeout(timeoutTimer);
       if (killTimer) clearTimeout(killTimer);
       const suffix = truncated ? "\n[output truncated by bullpen]\n" : "";
       resolve({
@@ -124,6 +126,7 @@ export function runProcess(
     child.on("error", (error: NodeJS.ErrnoException) => {
       if (settled) return;
       settled = true;
+      if (timeoutTimer) clearTimeout(timeoutTimer);
       if (killTimer) clearTimeout(killTimer);
       resolve({
         exitCode: null,
@@ -147,14 +150,11 @@ export function runProcess(
       child.stdin?.end();
     }
 
-    const timer = setTimeout(() => {
+    timeoutTimer = setTimeout(() => {
       timedOut = true;
       killTree(child);
       // Do not hang forever if the kill itself fails.
       killTimer = setTimeout(() => finish(null, "SIGKILL"), 5000);
     }, options.timeoutMs);
-
-    // Clear the timeout once the process exits normally.
-    child.once("close", () => clearTimeout(timer));
   });
 }
