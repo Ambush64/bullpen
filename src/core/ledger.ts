@@ -1,0 +1,84 @@
+import { appendFile, mkdir } from "node:fs/promises";
+import path from "node:path";
+import { z } from "zod";
+import type { TaskClass } from "./brief.js";
+import { REPORT_STATUSES, type Report } from "./report.js";
+import { bullpenHome } from "../util/paths.js";
+
+/** PLAN.md §4.4 — one JSON object per line in ~/.bullpen/ledger.jsonl. */
+export const LedgerLineSchema = z.object({
+  run_id: z.string().min(1),
+  ts: z.string().min(1),
+  repo: z.string().min(1),
+  class: z.enum([
+    "tests",
+    "refactor",
+    "migration",
+    "boilerplate",
+    "docs",
+    "explore",
+    "bugfix",
+    "review",
+  ]),
+  backend: z.string(),
+  status: z.enum(REPORT_STATUSES),
+  orchestrator_tokens_spent: z.object({
+    brief: z.number().int().nonnegative(),
+    review: z.number().int().nonnegative(),
+  }),
+  worker_tokens: z.number().int().nonnegative(),
+  est_orchestrator_tokens_avoided: z.number().int().nonnegative(),
+  net_saved_est: z.number().int(),
+  measurement: z.enum(["session-jsonl", "estimate"]),
+});
+
+export type LedgerLine = z.infer<typeof LedgerLineSchema>;
+
+export function ledgerPath(): string {
+  return path.join(bullpenHome(), "ledger.jsonl");
+}
+
+/** PLAN.md §8.3 default avoided-cost model. */
+export function estimateAvoidedTokens(workerInput: number, workerOutput: number): number {
+  return Math.max(0, Math.round(workerInput * 0.6 + workerOutput));
+}
+
+export interface LedgerContext {
+  repo: string;
+  class: TaskClass;
+  /** Phase 3 fills these from the orchestrator session JSONL. */
+  briefTokens?: number;
+  reviewTokens?: number;
+  now?: Date;
+}
+
+/**
+ * Appends a worker-side ledger line. Phase 1 writes zeros for the
+ * orchestrator-side fields and marks the measurement as an estimate.
+ * TODO(Phase 3): read Claude session JSONL for brief/review tokens.
+ */
+export async function appendLedger(report: Report, context: LedgerContext): Promise<LedgerLine> {
+  const briefTokens = context.briefTokens ?? 0;
+  const reviewTokens = context.reviewTokens ?? 0;
+  const workerTokens = report.worker_tokens.input + report.worker_tokens.output;
+  const avoided = estimateAvoidedTokens(report.worker_tokens.input, report.worker_tokens.output);
+
+  const line: LedgerLine = LedgerLineSchema.parse({
+    run_id: report.run_id,
+    ts: (context.now ?? new Date()).toISOString(),
+    repo: context.repo,
+    class: context.class,
+    backend: report.backend,
+    status: report.status,
+    orchestrator_tokens_spent: { brief: briefTokens, review: reviewTokens },
+    worker_tokens: workerTokens,
+    est_orchestrator_tokens_avoided: avoided,
+    net_saved_est: avoided - briefTokens - reviewTokens,
+    measurement: "estimate",
+  });
+
+  const target = ledgerPath();
+  await mkdir(path.dirname(target), { recursive: true });
+  await appendFile(target, `${JSON.stringify(line)}\n`, "utf8");
+  return line;
+}
