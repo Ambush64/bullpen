@@ -11,6 +11,8 @@ export const BackendDefinitionSchema = z.object({
   name: z.string().min(1),
   binary: z.string().min(1),
   detect: z.string().min(1),
+  /** Optional non-billable auth probe. Doctor only reads its exit code, never its output. */
+  auth_check: z.string().min(1).optional(),
   transport: z.enum(["native", "acp"]),
   acp_agent: z.string().min(1).optional(),
   command: z.array(z.string().min(1)).min(1),
@@ -46,6 +48,41 @@ export function backendsDir(): string {
     return path.resolve(override);
   }
   return path.join(packageRoot(), "backends");
+}
+
+const ACP_ID = /^acp:([A-Za-z0-9._-]+)$/;
+
+/**
+ * PLAN.md §5: `acp:<agent>` is a generic backend, so it is synthesized instead
+ * of being a YAML file. acpx owns agent detection and auth.
+ */
+export function acpBackend(agent: string): BackendDefinition {
+  if (!/^[A-Za-z0-9._-]+$/.test(agent)) {
+    throw new RegistryError(`invalid ACP agent name "${agent}"`);
+  }
+
+  return {
+    id: `acp:${agent}`,
+    name: `ACP: ${agent}`,
+    binary: "acpx",
+    detect: "acpx --version",
+    transport: "acp",
+    acp_agent: agent,
+    command: ["acpx", "--approve-all", agent, "exec", "{prompt}"],
+    prompt_via: "arg",
+    output: "text",
+    cost_tier: "paid",
+    trains_on_data: "maybe",
+    models: { default: "cli-default", alternatives: [] },
+    quota: {
+      kind: "unknown",
+      cooldown_on: ["429", "rate limit", "quota", "usage limit"],
+      cooldown_minutes: 60,
+    },
+    classes: [...TASK_CLASSES],
+    notes:
+      "Synthesized ACP backend: acpx --approve-all <agent> exec '<prompt>'. Agent auth and cost depend on the agent.",
+  };
 }
 
 async function loadBackendFile(filePath: string): Promise<BackendDefinition> {
@@ -108,10 +145,15 @@ export async function loadBackends(dir = backendsDir()): Promise<BackendDefiniti
 }
 
 export async function loadBackend(id: string, dir = backendsDir()): Promise<BackendDefinition> {
+  const acp = ACP_ID.exec(id);
+  if (acp?.[1]) {
+    return acpBackend(acp[1]);
+  }
+
   const backends = await loadBackends(dir);
   const backend = backends.find((entry) => entry.id === id);
   if (!backend) {
-    const known = backends.map((entry) => entry.id).join(", ") || "(none)";
+    const known = [...backends.map((entry) => entry.id), "acp:<agent>"].join(", ");
     throw new RegistryError(`unknown backend "${id}". Available: ${known}`);
   }
   return backend;

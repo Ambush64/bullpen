@@ -16,4 +16,4 @@ quota:
   cooldown_on: []
   cooldown_minutes: 0
 classes: [tests, refactor, boilerplate, docs, explore, migration, bugfix, review]
-notes: "Deterministic test worker. Behavior is selected with FAKE_BEHAVIOR=success|429|crash|hang|badedit. Never used against a real model."
+notes: "Deterministic test worker. Behavior is selected with FAKE_BEHAVIOR=success|429|crash|hang|badedit, or by passing a behavior as the third argument from a temp backend. Never used against a real model."

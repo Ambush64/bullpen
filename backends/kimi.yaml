@@ -1,0 +1,20 @@
+id: kimi
+name: Kimi Code CLI
+binary: kimi
+detect: "kimi --version"
+transport: native
+acp_agent: kimi
+command: ["kimi", "-p", "{prompt}", "--output-format", "stream-json", "--auto"]
+prompt_via: arg
+output: jsonl
+cost_tier: paid
+trains_on_data: maybe
+models:
+  default: cli-default
+  alternatives: []
+quota:
+  kind: unknown
+  cooldown_on: ["429", "rate limit", "quota", "out of extra usage"]
+  cooldown_minutes: 60
+classes: [tests, refactor, boilerplate, docs, migration, bugfix, review]
+notes: "Verified in Phase 2 against Kimi Code 2.8.1: the non-interactive flag is `-p, --prompt` (not `--print`); `--output-format` accepts text or stream-json; `--auto` runs without prompts. The model defaults to config.toml. stream-json shape is unverified without a real call."

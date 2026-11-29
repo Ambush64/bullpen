@@ -1,0 +1,20 @@
+id: local
+name: Local OpenCode + Ollama
+binary: opencode
+detect: "opencode --version"
+transport: native
+acp_agent: opencode
+command: ["opencode", "run", "--auto", "-m", "{model}", "{prompt}"]
+prompt_via: arg
+output: text
+cost_tier: local
+trains_on_data: no
+models:
+  default: ollama/qwen3-coder
+  alternatives: [ollama/qwen2.5-coder:7b, ollama/deepseek-coder-v2]
+quota:
+  kind: unknown
+  cooldown_on: ["429", "rate limit", "quota", "out of extra usage"]
+  cooldown_minutes: 5
+classes: [tests, refactor, boilerplate, docs, explore, migration, bugfix]
+notes: "UNVERIFIED end-to-end: requires Ollama running locally and the model pulled. Uses OpenCode's Ollama provider. No data leaves the machine. Override the model with --model if the default is not pulled."

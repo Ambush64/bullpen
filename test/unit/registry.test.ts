@@ -29,10 +29,16 @@ describe("backend registry", () => {
   it("loads the shipped backends", async () => {
     const backends = await loadBackends();
     expect(backends.map((backend) => backend.id)).toEqual([
+      "agy",
       "codex",
       "fake",
       "kilo",
+      "kimi",
+      "local",
       "opencode",
+      "openrouter-free",
+      "qwen",
+      "vibe",
     ]);
     expect(backends.every((backend) => backend.classes.length > 0)).toBe(true);
   });
@@ -42,6 +48,20 @@ describe("backend registry", () => {
     expect(opencode.transport).toBe("native");
     expect(opencode.command[0]).toBe("opencode");
     expect(opencode.models.alternatives.length).toBeGreaterThan(0);
+  });
+
+  it("synthesizes acp:<agent> backends", async () => {
+    const backend = await loadBackend("acp:kimi");
+    expect(backend.id).toBe("acp:kimi");
+    expect(backend.transport).toBe("acp");
+    expect(backend.acp_agent).toBe("kimi");
+    expect(backend.command).toEqual([
+      "acpx",
+      "--approve-all",
+      "kimi",
+      "exec",
+      "{prompt}",
+    ]);
   });
 
   it("rejects an unknown backend with the available ids", async () => {

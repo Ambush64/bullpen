@@ -2,6 +2,7 @@ id: opencode
 name: OpenCode
 binary: opencode
 detect: "opencode --version"
+auth_check: "opencode auth list"
 transport: native
 acp_agent: opencode
 command: ["opencode", "run", "--auto", "-m", "{model}", "{prompt}"]
@@ -16,5 +17,5 @@ quota:
   kind: unknown
   cooldown_on: ["429", "rate limit", "quota", "out of extra usage"]
   cooldown_minutes: 60
-classes: [tests, refactor, boilerplate, docs, explore, migration, bugfix]
+classes: [tests, refactor, boilerplate, docs, explore, migration, bugfix, review]
 notes: "Free Zen models may use data for training. --auto is required for headless edits; --format json exists but its stream shape is unverified."

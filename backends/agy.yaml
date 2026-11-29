@@ -1,0 +1,20 @@
+id: agy
+name: Antigravity CLI
+binary: agy
+detect: "agy --version"
+transport: native
+acp_agent: agy
+command: ["agy", "-p", "{prompt}", "--output-format", "stream-json"]
+prompt_via: arg
+output: jsonl
+cost_tier: free
+trains_on_data: maybe
+models:
+  default: cli-default
+  alternatives: []
+quota:
+  kind: requests_per_day
+  cooldown_on: ["429", "rate limit", "quota", "out of extra usage"]
+  cooldown_minutes: 60
+classes: [explore, tests, boilerplate, docs]
+notes: "UNVERIFIED: `agy` was not installed in Phase 2; the npm packages named `agy` and `antigravity` are empty placeholders. PLAN.md warns that its non-TTY mode can hang, so the runner timeout is the safety net. Do not trust this definition until `agy --help` is checked."

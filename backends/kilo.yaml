@@ -2,6 +2,7 @@ id: kilo
 name: Kilo CLI
 binary: kilo
 detect: "kilo --version"
+auth_check: "kilo auth list"
 transport: native
 acp_agent: kilo
 command: ["kilo", "run", "--auto", "--format", "json", "{prompt}"]
@@ -17,4 +18,4 @@ quota:
   cooldown_on: ["429", "rate limit", "quota", "out of extra usage"]
   cooldown_minutes: 60
 classes: [tests, refactor, boilerplate, docs, explore, migration, bugfix]
-notes: "UNVERIFIED: Kilo was not installed during Phase 0. Flags and output shape come from PLAN.md and must be re-checked with `kilo run --help`. The model is left at the CLI default."
+notes: "Verified in Phase 2 against Kilo 7.8.40: `kilo run --auto --format json '<prompt>'`. The JSON output shape was not verified without a real model call. The model is left at the CLI default."

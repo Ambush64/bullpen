@@ -1,0 +1,20 @@
+id: vibe
+name: Mistral Vibe
+binary: vibe
+detect: "vibe --version"
+transport: native
+acp_agent: vibe
+command: ["vibe", "-p", "{prompt}", "--output", "json", "--auto-approve", "--max-turns", "40"]
+prompt_via: arg
+output: json
+cost_tier: free
+trains_on_data: maybe
+models:
+  default: cli-default
+  alternatives: []
+quota:
+  kind: unknown
+  cooldown_on: ["429", "rate limit", "quota", "out of extra usage"]
+  cooldown_minutes: 60
+classes: [tests, refactor, boilerplate, docs, explore, migration, bugfix, review]
+notes: "Verified in Phase 2 against Mistral Vibe 3.1.5: `-p/--prompt`, `--output text|json|streaming`, `--auto-approve`, `--max-turns`, `--max-price`. Free tier is limited; paid/BYOK keys are possible. JSON shape is unverified without a real call."

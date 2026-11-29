@@ -1,0 +1,20 @@
+id: qwen
+name: Qwen Code
+binary: qwen
+detect: "qwen --version"
+transport: native
+acp_agent: qwen
+command: ["qwen", "-y", "--output-format", "json", "{prompt}"]
+prompt_via: arg
+output: json
+cost_tier: paid
+trains_on_data: maybe
+models:
+  default: cli-default
+  alternatives: []
+quota:
+  kind: unknown
+  cooldown_on: ["429", "rate limit", "quota", "out of extra usage"]
+  cooldown_minutes: 60
+classes: [tests, refactor, boilerplate, docs, explore, migration, bugfix]
+notes: "Verified in Phase 2 against Qwen Code 0.28.7: prompt is positional, `-y/--yolo` auto-approves, and `--output-format` accepts text, json or stream-json. Qwen's OAuth flow was retired; it is BYOK or local. JSON shape is unverified without a real call."

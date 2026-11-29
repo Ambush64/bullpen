@@ -1,0 +1,20 @@
+id: openrouter-free
+name: OpenRouter free models via OpenCode
+binary: opencode
+detect: "opencode --version"
+transport: native
+acp_agent: opencode
+command: ["opencode", "run", "--auto", "-m", "{model}", "{prompt}"]
+prompt_via: arg
+output: text
+cost_tier: free
+trains_on_data: maybe
+models:
+  default: openrouter/qwen/qwen3-coder:free
+  alternatives: [openrouter/meta-llama/llama-3.3-70b-instruct:free]
+quota:
+  kind: requests_per_day
+  cooldown_on: ["429", "rate limit", "quota", "out of extra usage"]
+  cooldown_minutes: 60
+classes: [tests, refactor, boilerplate, docs, explore, migration, bugfix]
+notes: "UNVERIFIED: the OpenRouter model id and OpenCode provider prefix must be re-checked with `opencode models`. Requires OpenRouter auth in OpenCode. Free models are capped per day and one agent run can use many requests."

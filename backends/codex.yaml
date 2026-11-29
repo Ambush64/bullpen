@@ -2,6 +2,7 @@ id: codex
 name: Codex CLI
 binary: codex
 detect: "codex --version"
+auth_check: "codex login status"
 transport: native
 acp_agent: codex
 command: ["codex", "exec", "--json", "-s", "workspace-write", "{prompt}"]
