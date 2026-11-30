@@ -1,0 +1,277 @@
+# Bullpen roadmap and handoff
+
+Last updated: 2026-11-29
+Branch: `phase2`
+Status: **Phase 2 complete.** `npm run build`, `npm run lint`, `npm run typecheck`\nand `npm test` pass (16 test files, 87 tests). Manual smoke tests passed for\n`doctor` against the real installed CLIs, `delegate --parallel 3` (three\nworktrees), and `land`/`discard`/`status`.
+
+This file is the fast on-ramp for another agent or maintainer. `PLAN.md` is the
+source of truth for contracts, the backend roster and phase exit criteria. This
+file records what is actually built, what is verified, what is still open, and
+how to continue without re-discovering the environment.
+
+## 1. What Bullpen is
+
+Bullpen is an Agent Skill plus a TypeScript CLI (`agentbullpen`, binary
+`bullpen`). An expensive orchestrator (Claude Code, Codex, OpenCode) writes a
+small, bounded `brief.md`; Bullpen runs a cheaper worker CLI in an isolated git
+worktree, runs the brief's `verify` command, and returns a small
+`.bullpen/runs/<run-id>/report.json`. The orchestrator reads the report, not the
+worker's whole session.
+
+Core invariants:
+
+- The user's working tree is untouched during `delegate`.
+- Every run has a hard timeout; the process group is killed on timeout.
+- Worker env strips `*_KEY`, `*_TOKEN` and `*_SECRET`.
+- Briefs are linted for missing `files`/`verify`, `.env` paths and obvious
+  secrets.
+- No `git push`, no remotes, no package installs, no global config edits.
+- `land` only accepts a `success` report.
+- Tests never call real model CLIs; the `fake` backend is deterministic.
+
+## 2. Current commands
+
+```bash
+bullpen delegate --brief brief.md
+bullpen delegate --brief brief.md --backend kilo
+bullpen delegate --brief a.md --brief b.md --brief c.md --parallel 3
+bullpen doctor [--quiet|--json|--refresh|--reset]
+bullpen mode on|off|status [--repo <dir>]
+bullpen backends [--json]
+bullpen status [--json] [--repo <dir>]
+bullpen land <run-id> [--repo <dir>]
+bullpen discard <run-id> [--repo <dir>]
+```
+
+`--backend auto` is the default. `acp:<agent>` is synthesized on demand:
+`acpx --approve-all <agent> exec "<prompt>"`.
+
+## 3. Repo map
+
+| Path | Purpose |
+| --- | --- |
+| `src/cli.ts` | commander entry point and command wiring |
+| `src/commands/delegate.ts` | brief parse, router loop, worker attempt, verify, report, parallel fan-out |
+| `src/commands/doctor.ts` | detect, auth probes, 10-minute cache, cooldown/unhealthy state |
+| `src/commands/mode.ts` | global/repo mode files |
+| `src/commands/backends.ts` | backend table |
+| `src/commands/status.ts`, `land.ts`, `discard.ts` | run lifecycle |
+| `src/core/router.ts` | chains, privacy/cost filters, cooldown/unhealthy skip, 3-hop limit |
+| `src/core/state.ts` | `~/.bullpen/state.json` (cooldowns, unhealthy marks) |
+| `src/core/lock.ts` | cross-process `O_EXCL` locks |
+| `src/core/registry.ts` | backend YAML schema/loading, `acp:<agent>` synthesis |
+| `src/core/workspace.ts` | worktree create/reset/stage/commit/land/discard |
+| `src/core/runner.ts` | spawn, timeout/process-group kill, env stripping |
+| `src/core/transports/native.ts` | native command templates |
+| `src/core/transports/acp.ts` | ACP wrapper over the native runner |
+| `src/core/parsers/` | tolerant text/json/jsonl normalization |
+| `src/core/verify.ts` | verify command execution |
+| `src/core/report.ts` | report schema, summary trimming, report IO |
+| `src/core/ledger.ts` | `~/.bullpen/ledger.jsonl` worker-side line |
+| `src/core/brief.ts` | brief schema, parsing, secret linting |
+| `backends/*.yaml` | declarative backend definitions |
+| `skills/bullpen/` | SKILL.md and brief template |
+| `hooks/user-prompt-submit.sh` | mode-aware Claude Code hook |
+| `commands/bullpen.md` | `/bullpen` slash command |
+| `docs/backendfindings.md` | verified CLI flags and install notes |
+| `test/fixtures/fakebackend.mjs` | deterministic worker behaviors |
+| `test/unit/*.test.ts` | unit tests (router, state, lock, doctor, mode, ACP, etc.) |
+| `test/e2e/delegate-land.test.ts` | delegate → land → status e2e |
+
+## 4. Contracts (unchanged)
+
+- **Brief** (`PLAN.md` §4.1): `title`, `class`, `files`, `verify`,
+  `timeout_sec`, `privacy`, `max_cost_usd`, body.
+- **Report** (`PLAN.md` §4.2): `run_id`, `status`, `backend`, `model`,
+  `attempts`, `summary`, `files_changed`, `diffstat`, `verify`, `risks`,
+  `worker_tokens`, `duration_sec`, `worktree`, `branch`.
+- **Backend** (`PLAN.md` §4.3): id, name, binary, detect, transport, command,
+  prompt_via, output, cost_tier, trains_on_data, models, quota, classes, notes.
+  Phase 2 adds an optional `auth_check` field (safe non-billable probe) and
+  synthesizes `acp:<agent>` without a YAML file.
+- **Ledger** (`PLAN.md` §4.4): one JSON object per line in
+  `~/.bullpen/ledger.jsonl`; orchestrator fields are still estimates/zeros.
+
+State lives in `~/.bullpen/state.json`; doctor cache in `~/.bullpen/doctor.json`;
+locks in `~/.bullpen/locks/`. `BULLPEN_HOME` overrides all of them (tests use a
+temp dir).
+
+## 5. Phase status
+
+### Phase 0 — verify reality
+
+- [x] opencode and codex flags verified.
+- [x] Kilo, Qwen, Kimi, Vibe, acpx installed and flags verified in Phase 2.
+- [x] `agy` not available; npm names are placeholders.
+- [x] Findings in `docs/backendfindings.md`.
+- [ ] Real model calls / token-usage shapes for most backends (deliberately not
+  run in tests).
+
+### Phase 1 — MVP
+
+- [x] TS scaffold, CLI, zod schemas.
+- [x] worktree create/land/discard + state marker.
+- [x] runner + native transport + text/json/jsonl parsers.
+- [x] opencode, kilo, codex, fake backends.
+- [x] delegate/land/discard/status.
+- [x] verify + report + worker-side ledger.
+- [x] SKILL.md + brief template.
+- [x] Unit/e2e tests with the fake backend.
+
+### Phase 2 — router and reliability
+
+- [x] Router chains, privacy/cost filters, cooldown state, error
+  classification, 3-hop limit (`src/core/router.ts`).
+- [x] `doctor` detect + safe auth probes + 10-minute cache + `--reset`.
+- [x] New backends: `kimi`, `qwen`, `vibe`, `agy`, `local`,
+  `openrouter-free` (last three unverified; see matrix).
+- [x] ACP transport via `acpx` and synthesized `acp:<agent>` backends.
+- [x] `--parallel N` (max 4) with per-backend locks.
+- [x] `mode on|off|status`, UserPromptSubmit hook, `/bullpen` slash command.
+- [x] Exit tests: fake 429 falls through to the next backend; 3 parallel
+  briefs create 3 worktrees.
+
+### Phase 3 — measurement and portability (next)
+
+- [ ] Claude session JSONL parser + orchestrator-side ledger fields.
+- [ ] `bullpen report` (table + `--json`).
+- [ ] `init --claude | --codex | --opencode` (installs skill/hook or AGENTS.md).
+- [ ] Claude plugin packaging (`.claude-plugin/`) and `npx skills add`
+  compatibility.
+- [ ] Codex-as-orchestrator path tested end-to-end; `claude` backend for
+  non-Claude orchestrators.
+
+Exit: `bullpen report` shows real orchestrator token deltas, and the skill works
+from Codex.
+
+### Phase 4 — evals and proof
+
+- [ ] Fixture repo + 10 tasks (3 tests, 2 refactor, 2 bugfix, 1 migration,
+  1 docs, 1 explore).
+- [ ] Paired runs: Claude-alone vs Bullpen; real tokens, pass rate, wall time.
+- [ ] Calibrate the avoided-cost estimate; tune chains and delegation rules.
+
+Exit: published results table; fix task selection if net savings < 30%.
+
+### Phase 5 — launch
+
+- [ ] README with problem, GIF, results table, one-line install, working backend
+  table, ToS notes.
+- [ ] Publish to npm, tag v0.1.0, add to Claude plugin marketplace + skills.sh.
+- [ ] Launch posts and `CONTRIBUTING.md` ("add a backend in one YAML").
+
+### Phase 6 — post-launch
+
+- [ ] Weekly backend health check (CI `doctor` + manual free-tier review).
+- [ ] `bullpen mcp` MCP server mode.
+- [ ] Expose Bullpen as an ACP agent.
+- [ ] Learned routing by historical success per class/backend.
+- [ ] Team config (`.bullpen/config.yaml`): allowed backends, privacy defaults.
+- [ ] Freebuff/Amp adapters when official headless modes exist.
+
+## 6. Backend matrix
+
+| Backend | Installed here | Flags verified | Cost tier | Trains | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `opencode` | yes | yes | free | maybe | `--auto`; text output; JSON shape unverified |
+| `kilo` | 7.8.40 | yes | free | maybe | `run --auto --format json`; JSON shape unverified |
+| `codex` | 0.161.0 | yes | separate_pool | maybe | `exec --json -s workspace-write`; usage shape unverified |
+| `kimi` | 2.8.1 | yes | paid | maybe | `-p` (not `--print`), stream-json, `--auto` |
+| `qwen` | 0.28.7 | yes | paid | maybe | positional prompt, `-y`, JSON output; OAuth retired |
+| `vibe` | 3.1.5 | yes | free | maybe | `-p`, `--output json`, `--auto-approve`, `--max-turns` |
+| `agy` | no | no | free | maybe | npm names are placeholders; non-TTY may hang |
+| `local` | opencode yes, Ollama no | partial | local | no | needs Ollama + pulled model |
+| `openrouter-free` | opencode yes, auth no | partial | free | maybe | model id/provider prefix unverified |
+| `fake` | yes (Node) | n/a | free | no | tests only |
+
+`privacy: private` excludes every `maybe`/`yes` backend, so in practice only
+`local` (or an explicit `trains_on_data: no` backend) is eligible. `max_cost_usd:
+0` excludes `paid` backends (kimi, qwen, explicit `acp:*`).
+
+## 7. How to run and verify
+
+```bash
+npm install
+npm run build
+npm run lint
+npm run typecheck
+npm test
+```
+
+Manual smoke test (uses the fake backend; no network):
+
+```bash
+bullpen doctor --quiet
+bullpen backends
+bullpen delegate --brief brief.md --backend fake
+bullpen status
+bullpen land <run-id>
+```
+
+For the Phase 2 exit behavior, tests cover:
+
+- `test/unit/delegate-router.test.ts`: 429 → next backend, cooldown skip,
+  crash retry, 3 parallel briefs → 3 worktrees.
+- `test/unit/router.test.ts`: chains, privacy/cost, cooldown/unhealthy,
+  explicit pinning, hop limit, ACP synthesis.
+- `test/unit/doctor.test.ts`: detect, auth pass/fail, cache, reset.
+- `test/unit/state.test.ts`, `test/unit/lock.test.ts`,
+  `test/unit/mode.test.ts`, `test/unit/acp.test.ts`.
+
+## 8. Known deviations and technical debt
+
+1. **Kimi flag correction:** PLAN.md says `kimi --print -p`; Kimi 2.8.1 has no
+   `--print`. The YAML uses `kimi -p ... --output-format stream-json --auto`.
+2. **ACP approval:** synthesized ACP backends add `--approve-all` before the
+   agent so headless edits work inside the isolated worktree.
+3. **`auth_check` is a contract extension:** optional field used by doctor. It
+   reads only exit codes and never stores output. `opencode auth list` and
+   `kilo auth list` are weak smoke tests; a successful probe does not
+   auto-clear an unhealthy mark. Use `doctor --reset` after fixing credentials.
+4. **Output shapes unverified:** opencode JSON stream, kilo JSON, qwen JSON,
+   vibe JSON, kimi stream-json, codex usage events. Parsers fall back to text.
+5. **`local` / `openrouter-free` are unverified:** no Ollama install and no
+   OpenRouter auth were available.
+6. **`agy` is unverified:** no public CLI found; npm packages are placeholders.
+7. **Lint scope:** `npm run lint` covers JS/MJS only because
+   `typescript-eslint` is not an allowed dependency. TS is covered by
+   `npm run typecheck`.
+8. **Env stripping is suffix-based:** `AWS_ACCESS_KEY_ID` is not stripped; there
+   is no per-backend `env_passthrough` allowlist yet. This is a Phase 3+
+   hardening item (API-key backends will need it).
+9. **State writes are best-effort in delegate:** a state-write failure does not
+   hide the worker result; it is swallowed after the attempt.
+10. **Parallel fan-out shares one `--backend`:** per-brief backend overrides are
+    not exposed in the CLI yet. The API can be extended later.
+11. **No `init` yet:** hooks/commands are shipped as files but not installed
+    into Claude/Codex config. That is Phase 3.
+12. **No real model call in tests:** all automated tests use the fake backend.
+    Real calls are opt-in and should be run manually with disposable worktrees.
+
+## 9. Security rules for the next agent
+
+- Never read, print, copy or commit API keys, tokens or `.env` contents.
+- Never run `git push`, add remotes, publish to npm, or modify global config.
+- Never install packages into this project without asking; the dependency list
+  is deliberately small.
+- Never call real backend CLIs in automated tests.
+- Keep the user's working tree untouched during `delegate`.
+- Use `BULLPEN_HOME` temp dirs in tests; never write the real `~/.bullpen`.
+- Do not edit `PLAN.md` contracts without asking; add optional fields only when
+  a phase requirement needs them (as with `auth_check`).
+
+## 10. Good first next tasks (Phase 3)
+
+1. Add a Claude session JSONL parser fixture and fill `briefTokens` /
+   `reviewTokens` in `appendLedger`; switch `measurement` to `session-jsonl`
+   when available.
+2. Add `bullpen report [--json]` that reads the ledger and prints real vs
+   avoided tokens, per backend/class.
+3. Add `bullpen init --claude|--codex|--opencode` that installs the skill, the
+   hook (or AGENTS.md line) and the slash command without touching global
+   config unexpectedly.
+4. Add `.claude-plugin/` packaging and verify `npx skills add`.
+5. Re-check the unverified output shapes with one real call per backend, then
+   tighten the parsers and update `docs/backendfindings.md`.
+6. Add a per-backend `env_passthrough` allowlist and strip `AWS_ACCESS_KEY_ID`
+   style credentials.

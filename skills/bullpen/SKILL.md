@@ -32,23 +32,37 @@ the worker's whole session. That is where the token savings come from.
 
 ## Procedure
 
-1. Check the available backends with `bullpen backends`. Phase 1 has no
-   `doctor` yet; `bullpen doctor --quiet` arrives in Phase 2.
+1. Run `bullpen doctor --quiet` once per session (cached for 10 minutes). If a
+   backend is missing or unhealthy, either fix it or let the router skip it.
 2. Write `brief.md` using `references/brief-template.md`. It must be
    self-contained and include a `verify` command.
-3. Run `bullpen delegate --brief brief.md --backend opencode`.
-   Use `--backend fake` only for testing the plumbing.
-4. Read **only** `.bullpen/runs/<run-id>/report.json`.
-5. Act on `status`:
+3. Run `bullpen delegate --brief brief.md`. The default `--backend auto` uses the
+   task-class chain, applies `privacy`/`max_cost_usd`, skips cooling-down or
+   unhealthy backends, and falls through on rate limits/auth/crashes (max three
+   backend hops). Use `--backend <id>` only when you want to pin one backend;
+   `--backend fake` is for testing the plumbing.
+4. To run independent briefs concurrently, repeat `--brief` and add
+   `--parallel N` (max 4). Each brief gets its own run id, worktree and report.
+5. Read **only** `.bullpen/runs/<run-id>/report.json`.
+6. Act on `status`:
    - `success`: skim `diffstat`, then `bullpen land <run-id>`.
    - `failed_verify`: read `verify.tail`, refine the brief once, retry. After
      two failures, do the work yourself.
    - `timeout` or `worker_error`: inspect `attempts`, `summary` and
      `verify.tail`; retry once or `bullpen discard <run-id>`.
-   - `no_backend`: the CLI is missing or not authenticated; do the work
-     yourself or pick another backend.
-6. Open the full diff only when `status != success`, `risks` mention something
+   - `no_backend`: no backend was available (missing, cooling down, or
+     excluded by privacy/cost); run `bullpen doctor` and do the work yourself.
+7. Open the full diff only when `status != success`, `risks` mention something
    important, or the change touches a security-sensitive path.
+
+## Mode
+
+- `bullpen mode on` / `off` writes the global flag (`~/.bullpen/mode`).
+- `bullpen mode on --repo` / `off --repo` writes `<repo>/.bullpen/mode`, which
+  overrides the global value for that repository.
+- `bullpen mode status` shows global, repo and effective values.
+- The `UserPromptSubmit` hook (`hooks/user-prompt-submit.sh`) prints a short
+  reminder only when the effective mode is ON. It never edits files.
 
 ## Briefing rules
 
@@ -76,10 +90,14 @@ the worker's whole session. That is where the token savings come from.
 - Land without verify passing (the CLI enforces this).
 - Let a worker run without a timeout.
 
-## Phase 1 limits
+## Phase 2 limits
 
-- One backend per run; no automatic fallback yet.
-- Native transport only; ACP arrives in Phase 2.
+- The router uses static chains and cooldown state; there is no learned routing
+  or measured success-rate scoring yet.
+- ACP works through `acpx` and `acp:<agent>`; per-agent auth is still the user's
+  responsibility.
+- `local` needs a running Ollama; `openrouter-free` needs OpenRouter auth. Both
+  are unverified in this build.
 - The ledger records worker-side tokens only; orchestrator-side measurement
   arrives in Phase 3.
 - `report.json` is the contract. Do not parse the worker's raw log.
