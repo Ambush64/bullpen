@@ -3,9 +3,16 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Command } from "commander";
 import { backends, formatBackendsTable } from "./commands/backends.js";
-import { delegate, describeRun } from "./commands/delegate.js";
+import {
+  delegateMany,
+  describeRun,
+  MAX_PARALLEL,
+  type DelegateManyResult,
+} from "./commands/delegate.js";
 import { discard } from "./commands/discard.js";
+import { doctor, formatDoctorQuiet, formatDoctorTable } from "./commands/doctor.js";
 import { land } from "./commands/land.js";
+import { formatMode, getMode, setMode, type ModeValue } from "./commands/mode.js";
 import { formatStatusTable, status } from "./commands/status.js";
 import { packageRoot } from "./util/paths.js";
 
@@ -28,6 +35,26 @@ async function guard(action: () => Promise<void>): Promise<void> {
   }
 }
 
+function collect(value: string, previous: string[]): string[] {
+  return [...previous, value];
+}
+
+function printDelegateResults(results: DelegateManyResult[]): void {
+  for (const result of results) {
+    if (result.error !== undefined) {
+      console.error(`bullpen: ${result.brief}: ${result.error}`);
+      process.exitCode = 1;
+      continue;
+    }
+    if (result.report && result.reportPath) {
+      console.log(describeRun(result.report, result.reportPath));
+      if (result.report.status !== "success") {
+        process.exitCode = 1;
+      }
+    }
+  }
+}
+
 const program = new Command();
 
 program
@@ -37,23 +64,101 @@ program
 
 program
   .command("delegate")
-  .description("run a brief on one backend inside a new git worktree")
-  .requiredOption("--brief <file>", "path to the brief markdown file")
-  .option("--backend <id>", "backend id from backends/*.yaml", "opencode")
+  .description("run one or more briefs on a backend inside a new git worktree")
+  .option(
+    "--brief <file>",
+    "path to a brief markdown file (repeatable)",
+    collect,
+    [] as string[],
+  )
+  .option("--backend <id>", "backend id, or auto to use the router chain", "auto")
   .option("--model <model>", "override the backend's default model")
   .option("--repo <dir>", "repository root (default: current directory)")
-  .action((options: { brief: string; backend: string; model?: string; repo?: string }) =>
+  .option("--parallel <n>", `run up to N briefs concurrently (max ${MAX_PARALLEL})`, "1")
+  .action(
+    (options: {
+      brief: string[];
+      backend: string;
+      model?: string;
+      repo?: string;
+      parallel: string;
+    }) =>
+      guard(async () => {
+        if (options.brief.length === 0) {
+          throw new Error("at least one --brief is required");
+        }
+
+        const parallel = Number.parseInt(options.parallel, 10);
+        if (!Number.isInteger(parallel) || parallel < 1) {
+          throw new Error("--parallel must be a positive integer");
+        }
+        if (parallel > MAX_PARALLEL) {
+          throw new Error(`--parallel is capped at ${MAX_PARALLEL}`);
+        }
+
+        const results = await delegateMany({
+          briefs: options.brief,
+          backend: options.backend,
+          ...(options.model !== undefined ? { model: options.model } : {}),
+          ...(options.repo !== undefined ? { repo: options.repo } : {}),
+          parallel,
+        });
+        printDelegateResults(results);
+      }),
+  );
+
+program
+  .command("doctor")
+  .description("check installed backends, auth probes and cooldowns (cached for 10 minutes)")
+  .option("--quiet", "print only problems, or one healthy line")
+  .option("--json", "print machine-readable JSON")
+  .option("--refresh", "ignore the 10-minute cache")
+  .option("--reset", "clear cooldown/unhealthy state before checking")
+  .action((options: { quiet?: boolean; json?: boolean; refresh?: boolean; reset?: boolean }) =>
     guard(async () => {
-      const result = await delegate({
-        brief: options.brief,
-        backend: options.backend,
-        ...(options.model !== undefined ? { model: options.model } : {}),
+      const report = await doctor({
+        ...(options.quiet !== undefined ? { quiet: options.quiet } : {}),
+        ...(options.json !== undefined ? { json: options.json } : {}),
+        ...(options.refresh !== undefined ? { refresh: options.refresh } : {}),
+        ...(options.reset !== undefined ? { reset: options.reset } : {}),
+      });
+
+      if (options.json) {
+        console.log(JSON.stringify(report, null, 2));
+        return;
+      }
+      if (options.quiet) {
+        console.log(formatDoctorQuiet(report));
+        return;
+      }
+      console.log(formatDoctorTable(report));
+      if (report.cached) {
+        console.log("\n(cached; use --refresh to re-check)");
+      }
+    }),
+  );
+
+program
+  .command("mode <action>")
+  .description("turn Bullpen mode on/off or show its effective value")
+  .option("--repo <dir>", "use a repository-local mode file instead of the global one")
+  .action((action: string, options: { repo?: string }) =>
+    guard(async () => {
+      if (action === "status") {
+        const current = await getMode({
+          ...(options.repo !== undefined ? { repo: options.repo } : {}),
+          detectRepo: options.repo === undefined,
+        });
+        console.log(formatMode(current));
+        return;
+      }
+      if (action !== "on" && action !== "off") {
+        throw new Error(`mode action must be one of on, off, status (got "${action}")`);
+      }
+      const current = await setMode(action as ModeValue, {
         ...(options.repo !== undefined ? { repo: options.repo } : {}),
       });
-      console.log(describeRun(result.report, result.reportPath));
-      if (result.report.status !== "success") {
-        process.exitCode = 1;
-      }
+      console.log(formatMode(current));
     }),
   );
 
