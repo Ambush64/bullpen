@@ -25,7 +25,7 @@ review tokens of a live Claude Code session.
 **Done:** Phase 0 backend verification, Phase 1 MVP, Phase 2 router/fallback/
 doctor/parallel/ACP/mode, and Phase 3 code: session parser, report, repo-local
 init, plugin manifests, an optional `claude` backend and brief/review token
-capture. Build, lint, typecheck and 153 tests pass.
+capture. Build, lint, typecheck and 162 tests pass.
 
 **Next:** real Codex/plugin validation and output-shape checks for the
 unverified backends.
@@ -82,7 +82,10 @@ standard `skills/` and `commands/` layout.
 
 ## Measuring orchestrator tokens
 
-`bullpen report` labels every avoided/net-saved number as an estimate. The
+`bullpen report` labels every avoided/net-saved number as an estimate. Only
+landed runs are credited with avoided tokens: `delegate` records 0 and `land`
+adds the estimate. Successful runs recorded before this rule keep their credit.
+The
 `brief` and `review` costs can be measured from a Claude Code session:
 
 1. `bullpen mark` before writing the brief.

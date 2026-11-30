@@ -8,7 +8,7 @@ The Claude session JSONL parser, `bullpen report`, `bullpen init` for
 Claude/Codex/OpenCode, the Claude plugin manifests, an optional `claude`
 worker backend and brief/review token capture (`bullpen mark`) are in place.
 `npm run build`, `npm run lint`, `npm run typecheck` and `npm test` pass
-(23 test files, 153 tests). An earlier manual smoke test installed the Claude
+(24 test files, 162 tests). An earlier manual smoke test installed the Claude
 files into a temp repo, ran `report --json`, and `npm pack --dry-run` confirmed
 `.claude-plugin/` is in the package.
 
@@ -47,8 +47,8 @@ how to continue without re-discovering the environment.
 - [x] Phase 3 code: Claude session JSONL parser, ledger reader, `bullpen report`
   (table/JSON), `bullpen init` for Claude/Codex/OpenCode, Claude plugin
   manifests, plugin hook wiring, and an optional `claude` worker backend.
-- [x] Build, lint, typecheck and the full automated test suite pass (23 files,
-  153 tests); manual CLI smoke tests passed for doctor, parallel delegate,
+- [x] Build, lint, typecheck and the full automated test suite pass (24 files,
+  162 tests); manual CLI smoke tests passed for doctor, parallel delegate,
   land/discard/status, report, init, and `npm pack --dry-run`.
 - [x] Brief/review token capture from a live Claude Code session
   (`bullpen mark`; design in `docs/superpowers/specs/`). Also fixed the session
@@ -57,8 +57,7 @@ how to continue without re-discovering the environment.
 
 **Left (in order)**
 
-- [ ] Decide whether the avoided-token estimate should stop counting failed and
-  discarded runs (it currently overstates savings).
+- [x] Avoided tokens are credited to landed runs only.
 - [ ] Verify the unverified backend output/token shapes with one real call per
   backend; tighten parsers and findings.
 - [ ] Verify `agy` (no public CLI found), `local` (needs Ollama) and
@@ -386,8 +385,7 @@ For the Phase 2 exit behavior, tests cover:
 
 ## 10. Good first next tasks (Phase 3 follow-up)
 
-1. Check `bullpen mark` session detection in terminal Claude Code, and decide
-   how failed and discarded runs count toward avoided tokens.
+1. Check `bullpen mark` session detection in terminal Claude Code.
 2. Run `claude plugin validate .` on a machine with Claude Code installed and
    fix any warnings; then verify `npx skills add` against the repo.
 3. Add a real Codex-as-orchestrator smoke test: `bullpen init --codex`, write a
@@ -419,5 +417,7 @@ For the Phase 2 exit behavior, tests cover:
 - **2026-11-30 - token capture:** `bullpen mark`, per-session counting,
   review ledger lines, and a parser fix (usage was counted once per content
   line, about 2.8x too high on a real session). 153 tests pass.
+- **2026-11-30 - landed savings:** avoided tokens count only after `land`;
+  `report` ignores credit on older failed lines. 162 tests pass.
 - **Next:** real Codex/plugin validation and the remaining unverified backend
   shapes.

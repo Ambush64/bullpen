@@ -39,8 +39,8 @@ describe("ledger", () => {
     });
 
     expect(line.worker_tokens).toBe(1100);
-    expect(line.est_orchestrator_tokens_avoided).toBe(700);
-    expect(line.net_saved_est).toBe(700);
+    expect(line.est_orchestrator_tokens_avoided).toBe(0);
+    expect(line.net_saved_est).toBe(0);
     expect(line.orchestrator_tokens_spent).toEqual({ brief: 0, review: 0 });
     expect(line.measurement).toBe("estimate");
     expect(line.ts).toBe("2026-01-01T00:00:00.000Z");
@@ -61,7 +61,7 @@ describe("ledger", () => {
 
     expect(line.orchestrator_tokens_spent).toEqual({ brief: 2100, review: 1400 });
     expect(line.measurement).toBe("session-jsonl");
-    expect(line.net_saved_est).toBe(700 - 2100 - 1400);
+    expect(line.net_saved_est).toBe(-2100 - 1400);
   });
 
   it("appends one line per run", async () => {
@@ -86,7 +86,7 @@ describe("ledger", () => {
     const updated = await appendReview("2026-01-01T00-00-00Z-abcd", 300);
 
     expect(updated?.orchestrator_tokens_spent).toEqual({ brief: 200, review: 300 });
-    expect(updated?.net_saved_est).toBe(200);
+    expect(updated?.net_saved_est).toBe(-500);
     expect(updated?.ts).toBe("2026-01-01T00:00:00.000Z");
     expect(await readLedger()).toHaveLength(2);
     expect(latestPerRun(await readLedger())).toEqual([updated]);

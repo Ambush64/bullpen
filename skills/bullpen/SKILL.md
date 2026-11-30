@@ -72,7 +72,8 @@ the worker's whole session. That is where the token savings come from.
   is installed as `.claude/hooks/bullpen-user-prompt-submit.sh`; wire it into
   `UserPromptSubmit` yourself if you want the reminder.
 - `bullpen report [--since 7d] [--json]` summarizes ledger runs, success rate
-  and estimated savings. Treat avoided/net-saved numbers as estimates.
+  and estimated savings. Treat avoided/net-saved numbers as estimates. Only
+  landed runs are credited, so land accepted work with `bullpen land`.
 
 ## Mode
 

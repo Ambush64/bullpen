@@ -102,7 +102,8 @@ export async function appendLedger(report: Report, context: LedgerContext): Prom
   const briefTokens = context.briefTokens ?? 0;
   const reviewTokens = context.reviewTokens ?? 0;
   const workerTokens = report.worker_tokens.input + report.worker_tokens.output;
-  const avoided = estimateAvoidedTokens(report.worker_tokens.input, report.worker_tokens.output);
+  // Nothing is avoided until the work is accepted; see appendLanded.
+  const avoided = 0;
   const measured =
     context.briefTokens !== undefined || context.reviewTokens !== undefined;
   const measurement =
@@ -120,6 +121,34 @@ export async function appendLedger(report: Report, context: LedgerContext): Prom
     est_orchestrator_tokens_avoided: avoided,
     net_saved_est: avoided - briefTokens - reviewTokens,
     measurement,
+  });
+
+  await writeLine(line);
+  return line;
+}
+
+/**
+ * Credits a landed run with its avoided-token estimate by appending a newer
+ * copy of its line. Returns nothing for a run the ledger does not have or one
+ * already credited.
+ */
+export async function appendLanded(report: Report): Promise<LedgerLine | undefined> {
+  const current = latestPerRun(await readLedger()).find(
+    (line) => line.run_id === report.run_id,
+  );
+  if (!current) return undefined;
+
+  const avoided = estimateAvoidedTokens(
+    report.worker_tokens.input,
+    report.worker_tokens.output,
+  );
+  if (current.est_orchestrator_tokens_avoided === avoided) return undefined;
+
+  const { brief, review } = current.orchestrator_tokens_spent;
+  const line: LedgerLine = LedgerLineSchema.parse({
+    ...current,
+    est_orchestrator_tokens_avoided: avoided,
+    net_saved_est: avoided - brief - review,
   });
 
   await writeLine(line);

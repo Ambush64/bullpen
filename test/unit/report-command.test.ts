@@ -168,6 +168,26 @@ describe("buildReport", () => {
     expect(summary.measurement).toBe("session-jsonl");
   });
 
+  it("ignores avoided tokens recorded on runs that did not succeed", () => {
+    const old = line({
+      ...B,
+      est_orchestrator_tokens_avoided: 900,
+      net_saved_est: 750,
+    });
+
+    const summary = buildReport([old], { since: "all", now: NOW });
+
+    expect(summary.est_avoided_tokens).toBe(0);
+    expect(summary.net_saved_est).toBe(-150);
+    expect(summary.backends[0]?.net_saved_est).toBe(-150);
+  });
+
+  it("says which runs are credited", () => {
+    expect(formatReportTable(buildReport([A], { since: "all", now: NOW }))).toContain(
+      "credited to landed runs only",
+    );
+  });
+
   it("renders an empty window", () => {
     expect(
       formatReportTable(buildReport([], { since: "7d", now: NOW })),

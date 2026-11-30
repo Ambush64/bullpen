@@ -98,13 +98,13 @@ describe("e2e: brief and review token capture", () => {
     expect(lines[1]?.orchestrator_tokens_spent.review).toBe(25);
   });
 
-  it("leaves an unmarked run as one estimate line", async () => {
+  it("keeps an unmarked run labelled estimate, with no review", async () => {
     const { report } = await run();
     await land(report.run_id, { repo, session });
 
     const lines = await readLedger();
-    expect(lines).toHaveLength(1);
-    expect(lines[0]?.measurement).toBe("estimate");
+    expect(lines.map((line) => line.measurement)).toEqual(["estimate", "estimate"]);
+    expect(lines[1]?.orchestrator_tokens_spent).toEqual({ brief: 0, review: 0 });
   });
 
   it("keeps a run awaiting review when land fails", async () => {

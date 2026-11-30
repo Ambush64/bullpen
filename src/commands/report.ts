@@ -91,6 +91,13 @@ function measurementOf(lines: LedgerLine[]): Measurement {
   return "mixed";
 }
 
+/** Older ledgers credited avoided tokens to runs that did not succeed. */
+function creditOnlySuccess(line: LedgerLine): LedgerLine {
+  if (line.status === "success") return line;
+  const { brief, review } = line.orchestrator_tokens_spent;
+  return { ...line, est_orchestrator_tokens_avoided: 0, net_saved_est: -(brief + review) };
+}
+
 export function buildReport(
   lines: LedgerLine[],
   options: BuildReportOptions = {},
@@ -99,7 +106,7 @@ export function buildReport(
   const since = parseSince(options.since ?? "all", now);
   const repo = options.repo ? normalizeRepo(options.repo) : undefined;
 
-  const selected = latestPerRun(lines).filter((line) => {
+  const selected = latestPerRun(lines).map(creditOnlySuccess).filter((line) => {
     if (Date.parse(line.ts) < since.getTime()) return false;
     if (repo !== undefined && normalizeRepo(line.repo) !== repo) return false;
     return true;
@@ -217,7 +224,7 @@ export function formatReportTable(summary: ReportSummary): string {
         .join("  "),
     ),
     "",
-    "Avoided and net-saved are estimates; worker tokens are reported or estimated per run.",
+    "Avoided and net-saved are estimates, credited to landed runs only; worker tokens are reported or estimated per run.",
   ];
 
   return lines.join("\n");

@@ -1,4 +1,4 @@
-import { appendReview } from "../core/ledger.js";
+import { appendLanded, appendReview } from "../core/ledger.js";
 import { captureReview } from "../core/measure/capture.js";
 import { readReport } from "../core/report.js";
 import { landRun, resolveRepoRoot, type LandResult } from "../core/workspace.js";
@@ -29,6 +29,13 @@ export async function land(runId: string, options: LandOptions = {}): Promise<La
   }
 
   const result = await landRun(repoRoot, runId);
+  try {
+    await appendLanded(report);
+  } catch (error) {
+    console.error(
+      `bullpen: warning: could not record savings in the ledger: ${(error as Error).message}`,
+    );
+  }
   await captureReview(runId, options.session, async (tokens) => {
     await appendReview(runId, tokens);
   });
