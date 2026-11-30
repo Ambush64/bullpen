@@ -1,13 +1,58 @@
 # Bullpen roadmap and handoff
 
-Last updated: 2026-11-29
+Last updated: 2026-11-30
 Branch: `phase2`
-Status: **Phase 2 complete.** `npm run build`, `npm run lint`, `npm run typecheck`\nand `npm test` pass (16 test files, 87 tests). Manual smoke tests passed for\n`doctor` against the real installed CLIs, `delegate --parallel 3` (three\nworktrees), and `land`/`discard`/`status`.
+Status: **Phase 2 complete and committed.** `npm run build`, `npm run lint`,
+`npm run typecheck` and `npm test` pass (16 test files, 87 tests). Manual smoke
+tests passed for `doctor` against the real installed CLIs, `delegate
+--parallel 3` (three worktrees), and `land`/`discard`/`status`.
+
+Phase 2 commits on this branch:
+
+- `ef8c39a` feat(backends): add Phase 2 backend roster and ACP synthesis
+- `aac245a` feat(core): add router, state, locks and ACP transport
+- `79a0700` feat(delegate): route, fall back and run briefs in parallel
+- `5d47d14` feat(cli): add doctor, mode and parallel delegate flags
+- `d2145b7` feat(agent): add Bullpen mode hook and slash command
+- `c57bc12` docs: document Phase 2, backend findings and roadmap
 
 This file is the fast on-ramp for another agent or maintainer. `PLAN.md` is the
 source of truth for contracts, the backend roster and phase exit criteria. This
 file records what is actually built, what is verified, what is still open, and
 how to continue without re-discovering the environment.
+
+## 0. Status at a glance
+
+**Done**
+
+- [x] Phase 0: verified opencode and codex flags. Phase 2 installed and verified
+  kilo, qwen, kimi, vibe and acpx; `agy` has no public CLI.
+- [x] Phase 1: MVP CLI, schemas, worktrees, runner, parsers, verify, report,
+  ledger, four backends, SKILL and tests.
+- [x] Phase 2: router/fallback, doctor, parallel briefs, ACP transport,
+  mode/hook/slash commands, and six new backend definitions.
+- [x] Build, lint, typecheck and 87 automated tests pass; manual CLI smoke test
+  passed.
+- [x] Handoff docs: this roadmap, README, SKILL and backend findings.
+
+**Left (in order)**
+
+- [ ] Phase 3: Claude session JSONL parsing, real orchestrator ledger fields,
+  `bullpen report`, `init` installers and plugin packaging.
+- [ ] Verify the unverified backend output/token shapes with one real call per
+  backend; tighten parsers and findings.
+- [ ] Verify `agy` (no public CLI found), `local` (needs Ollama) and
+  `openrouter-free` (needs OpenRouter auth).
+- [ ] Phase 4: fixture repo, paired evals, published savings table.
+- [ ] Phase 5: npm/plugin launch and launch docs.
+- [ ] Phase 6: MCP server, ACP agent mode, learned routing, team config.
+
+**External blockers / not installed here**
+
+- `agy`: npm `agy`/`antigravity` are empty placeholders; no verified CLI.
+- `local`: Ollama is not installed.
+- `openrouter-free`: OpenRouter auth is not configured in OpenCode.
+- Real model calls were deliberately not used in automated tests.
 
 ## 1. What Bullpen is
 
@@ -218,6 +263,21 @@ For the Phase 2 exit behavior, tests cover:
 - `test/unit/state.test.ts`, `test/unit/lock.test.ts`,
   `test/unit/mode.test.ts`, `test/unit/acp.test.ts`.
 
+### Phase 2 manual verification (2026-11-30)
+
+- `bullpen doctor --json` with a temp `BULLPEN_HOME` detected opencode, codex,
+  kilo, kimi, qwen, vibe and fake; `agy` was missing. Auth probes were `ok` for
+  codex, kilo and opencode; the rest were `skipped`. No probe output was printed
+  or stored.
+- A temp repo with three briefs ran
+  `bullpen delegate --brief ... --parallel 3 --backend fake` and produced three
+  distinct run ids, three worktrees and three success reports in about 2s each.
+  The main `target.txt` stayed at `initial\n`.
+- `bullpen land <run-id>` merged one run, `bullpen discard` removed the other
+  two worktrees, and `bullpen status` showed `landed` / `discarded` correctly.
+- `npm test`: 16 files, 87 tests passed (~23s wall time). `npm run build`,
+  `npm run lint` and `npm run typecheck` also pass.
+
 ## 8. Known deviations and technical debt
 
 1. **Kimi flag correction:** PLAN.md says `kimi --print -p`; Kimi 2.8.1 has no
@@ -275,3 +335,19 @@ For the Phase 2 exit behavior, tests cover:
    tighten the parsers and update `docs/backendfindings.md`.
 6. Add a per-backend `env_passthrough` allowlist and strip `AWS_ACCESS_KEY_ID`
    style credentials.
+
+## 11. Progress log
+
+- **2026-11-28 — Phase 0:** verified opencode v2.0.32 and codex-cli 0.161.0
+  flags; wrote `docs/backendfindings.md`.
+- **2026-11-29 — Phase 1:** MVP CLI, schemas, worktrees, runner, parsers,
+  verify, report, ledger, four backends, SKILL and 51 tests. All Phase 1
+  checks passed.
+- **2026-11-29 — Phase 2 start:** installed Kilo 7.8.40, Qwen 0.28.7, Kimi
+  2.8.1, Vibe 3.1.5 and acpx 0.23.0; `agy` unavailable.
+- **2026-11-30 — Phase 2 complete:** router/fallback, doctor, parallel briefs,
+  ACP, mode/hook/slash, six new backends. Build, lint, typecheck and 87 tests
+  pass. Manual `doctor`, `--parallel 3`, `land`, `discard` and `status` smoke
+  tests pass. Six commits on `phase2` (see top of this file).
+- **Next:** Phase 3 measurement and portability; start with the Claude session
+  JSONL parser and `bullpen report`.

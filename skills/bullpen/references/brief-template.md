@@ -45,13 +45,13 @@ At most 120 words: what changed, what you verified, what the reviewer must know.
 ## Field notes
 
 - `title`: one line, imperative.
-- `class`: drives routing in Phase 2; use the closest match.
+- `class`: drives routing; use the closest match.
 - `files`: the only paths the worker may touch. Directories are allowed.
 - `verify`: run by bullpen inside the worktree. A non-zero exit means
   `failed_verify`.
 - `timeout_sec`: hard wall-clock limit; the whole process group is killed.
 - `privacy: private`: excludes backends with `trains_on_data: yes|maybe`.
-- `max_cost_usd: 0`: free backends only (router filter, Phase 2).
+- `max_cost_usd: 0`: free backends only (router filter).
 
 ## Good vs bad
 

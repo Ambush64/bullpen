@@ -1,4 +1,7 @@
-# Backend findings (Phase 0)
+# Backend findings (Phase 0 + Phase 2)
+
+> The Phase 0 section is kept for history. The Phase 2 section below supersedes
+> it for current installs, flags and doctor behavior.
 
 Checked on 2026-11-28 on Windows 11, Node v24.11.1, git 2.52.0.
 
@@ -33,11 +36,12 @@ kilo --version        # not found
 - Token usage: not verified (needs a real run).
 - Rate-limit text: not verified; YAML keeps the PLAN.md cooldown strings.
 
-## kilo — NOT INSTALLED — flags unverified
+## kilo — NOT INSTALLED in Phase 0 (installed and verified in Phase 2)
 
-- `kilo --version` fails with "not found" on this machine.
-- The YAML uses the invocation from PLAN.md §5 (`kilo run --auto --format json "<prompt>"`) and is marked unverified.
-- Re-check with `kilo run --help` before trusting `output: json` or the model label.
+- In Phase 0, `kilo --version` failed with "not found" on this machine, so the
+  YAML used the PLAN.md §5 invocation and was marked unverified.
+- Phase 2 installed Kilo 7.8.40 and verified `kilo run --auto --format json
+  "<prompt>"`; the JSON output shape is still unverified without a real run.
 
 ## codex — VERIFIED
 
@@ -68,7 +72,8 @@ kilo --version        # not found
 - Deviations recorded in the final Phase 1 report:
   - opencode gets `--auto` added to its command.
   - codex gets `--json -s workspace-write` and no `-m` (the model label is the CLI default).
-  - kilo remains unverified because the CLI is not installed.
+  - kilo was unverified in Phase 0; it is installed and its flags are verified
+    in Phase 2.
 
 # Backend findings (Phase 2)
 
@@ -168,6 +173,25 @@ A probe that exits 0 is a smoke test, not proof that the provider is configured.
 therefore marks a failed probe as unhealthy but does **not** auto-clear an existing
 unhealthy mark; use `bullpen doctor --reset` after fixing credentials. Cooldowns are
 cleared only by `--reset` or expiry.
+
+## Phase 2 doctor verification (2026-11-30)
+
+`bullpen doctor --json` was run against the real installed CLIs with a temporary
+`BULLPEN_HOME` (so the real `~/.bullpen` was not touched). Results:
+
+- Detected: `opencode` v2.0.32, `codex` 0.161.0, `kilo` 7.8.40, `kimi` 2.8.1,
+  `qwen` 0.28.7, `vibe` 3.1.5 and the `fake` node backend.
+- Missing: `agy` (no public CLI; npm placeholders).
+- Auth probe `ok`: `codex login status`, `kilo auth list`,
+  `opencode auth list`.
+- Auth probe `skipped`: `fake`, `kimi`, `qwen`, `vibe`, `local`,
+  `openrouter-free`, `agy`.
+- `local` and `openrouter-free` detect through the `opencode` binary but have
+  no provider-specific probe (Ollama / OpenRouter respectively).
+
+Only exit codes were read. Doctor does not store or print probe stdout/stderr,
+because those may contain account details. `--reset` is the explicit way to
+clear an unhealthy mark or cooldown after fixing credentials.
 
 ## Still unverified
 

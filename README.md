@@ -1,6 +1,6 @@
 # Bullpen
 
-**Status: prealpha (Phase 2).** Interfaces may change.
+**Status: prealpha (Phase 2 complete; Phase 3 next).** Interfaces may change.
 
 Bullpen is an Agent Skill plus a CLI. It lets an expensive orchestrator agent
 (Claude Code, Codex, OpenCode) hand a bounded coding task to a cheaper or free
@@ -12,6 +12,19 @@ Phase 2 adds a router (task-class chains, privacy/cost filters, cooldowns,
 three-hop fallback), `bullpen doctor`, `--parallel`, an ACP transport through
 `acpx`, mode/hook/slash-command plumbing, and new backends: `kimi`, `qwen`,
 `vibe`, `agy` (unverified), `local` and `openrouter-free` (unverified).
+
+## Status and roadmap
+
+**Done:** Phase 0 backend verification, Phase 1 MVP, and Phase 2 router,
+fallback, doctor, parallel briefs, ACP, mode/hook/slash, and six new backend
+definitions. Build, lint, typecheck and 87 tests pass.
+
+**Next:** Phase 3 measurement and portability (Claude session JSONL, real
+orchestrator ledger fields, `bullpen report`, `init` installers, plugin
+packaging), then real output-shape checks for the unverified backends.
+
+See [`ROADMAP.md`](ROADMAP.md) for the detailed what-is-done / what-is-left
+handoff, backend matrix, known deviations and agent quick-start.
 
 ## Install from source
 
