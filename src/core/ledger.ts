@@ -1,4 +1,4 @@
-import { appendFile, mkdir } from "node:fs/promises";
+import { appendFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { TaskClass } from "./brief.js";
@@ -36,6 +36,34 @@ export type LedgerLine = z.infer<typeof LedgerLineSchema>;
 
 export function ledgerPath(): string {
   return path.join(bullpenHome(), "ledger.jsonl");
+}
+
+/**
+ * Read the append-only ledger. A missing file is an empty ledger; a malformed
+ * line is an error with its 1-based line number so the user can fix it.
+ */
+export async function readLedger(): Promise<LedgerLine[]> {
+  let raw: string;
+  try {
+    raw = await readFile(ledgerPath(), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+
+  const lines: LedgerLine[] = [];
+  raw.split(/\r?\n/).forEach((line, index) => {
+    const trimmed = line.trim();
+    if (trimmed === "") return;
+    try {
+      lines.push(LedgerLineSchema.parse(JSON.parse(trimmed)));
+    } catch (error) {
+      throw new Error(
+        `invalid ledger line ${index + 1}: ${(error as Error).message}`,
+      );
+    }
+  });
+  return lines;
 }
 
 /** PLAN.md §8.3 default avoided-cost model. */

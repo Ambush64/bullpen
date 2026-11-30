@@ -13,6 +13,7 @@ import { discard } from "./commands/discard.js";
 import { doctor, formatDoctorQuiet, formatDoctorTable } from "./commands/doctor.js";
 import { land } from "./commands/land.js";
 import { formatMode, getMode, setMode, type ModeValue } from "./commands/mode.js";
+import { formatReportTable, report } from "./commands/report.js";
 import { formatStatusTable, status } from "./commands/status.js";
 import { packageRoot } from "./util/paths.js";
 
@@ -207,6 +208,26 @@ program
         return;
       }
       console.log(formatStatusTable(rows));
+    }),
+  );
+
+program
+  .command("report")
+  .description("summarize ledger runs, success rates and estimated token savings")
+  .option("--since <window>", "limit to all, 30m, 24h, 7d, 2w, or an ISO date", "all")
+  .option("--repo <dir>", "only runs from this repository")
+  .option("--json", "print machine-readable JSON")
+  .action((options: { since: string; repo?: string; json?: boolean }) =>
+    guard(async () => {
+      const summary = await report({
+        since: options.since,
+        ...(options.repo !== undefined ? { repo: options.repo } : {}),
+      });
+      if (options.json) {
+        console.log(JSON.stringify(summary, null, 2));
+        return;
+      }
+      console.log(formatReportTable(summary));
     }),
   );
 
