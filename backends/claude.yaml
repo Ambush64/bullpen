@@ -1,0 +1,21 @@
+id: claude
+name: Claude Code
+binary: claude
+detect: "claude --version"
+auth_check: "claude auth status"
+transport: native
+acp_agent: claude
+command: ["claude", "-p", "{prompt}", "--output-format", "json", "--permission-mode", "acceptEdits"]
+prompt_via: arg
+output: json
+cost_tier: separate_pool
+trains_on_data: maybe
+models:
+  default: cli-default
+  alternatives: []
+quota:
+  kind: rolling_window
+  cooldown_on: ["429", "rate limit", "usage limit", "quota", "out of extra usage"]
+  cooldown_minutes: 60
+classes: [tests, refactor, boilerplate, docs, explore, migration, bugfix, review]
+notes: "Optional backend for non-Claude orchestrators such as Codex and OpenCode; not in the default chains, so Claude-as-orchestrator will not delegate to itself unless pinned explicitly. Verified against the documented Claude Code CLI reference, but not installed on this machine. Uses the user's Claude plan; runtime token JSON shape is unverified. acceptEdits allows file edits in the isolated worktree; Bash approval still depends on the user's settings."

@@ -30,6 +30,7 @@ describe("backend registry", () => {
     const backends = await loadBackends();
     expect(backends.map((backend) => backend.id)).toEqual([
       "agy",
+      "claude",
       "codex",
       "fake",
       "kilo",

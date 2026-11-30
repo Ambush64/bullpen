@@ -1,7 +1,7 @@
-# Backend findings (Phase 0 + Phase 2)
+# Backend findings (Phase 0 + Phase 2 + Phase 3)
 
-> The Phase 0 section is kept for history. The Phase 2 section below supersedes
-> it for current installs, flags and doctor behavior.
+> The Phase 0 section is kept for history. The Phase 2 and Phase 3 sections
+> below supersede it for current installs, flags and doctor behavior.
 
 Checked on 2026-11-28 on Windows 11, Node v24.11.1, git 2.52.0.
 
@@ -100,8 +100,10 @@ Not installed:
   placeholders (0.0.0). No verified public CLI was found. `backends/agy.yaml` remains
   unverified.
 - **Ollama** — needed by `backends/local.yaml`; not installed.
-- **OpenRouter auth** — needed by `backends/openrouter-free.yaml`; not configured for
+- **OpenRouter auth** - needed by `backends/openrouter-free.yaml`; not configured for
   this check.
+- **Claude Code CLI** - `claude` is not installed on this machine. `backends/claude.yaml`
+  follows the official CLI reference (Phase 3) and remains unverified locally.
 
 ## Verified flags
 
@@ -156,6 +158,24 @@ Not installed:
   `vibe -p "{prompt}" --output json --auto-approve --max-turns 40`.
 - The free tier is limited; paid/BYOK keys are possible. JSON shape is unverified.
 
+### Claude Code CLI -- DOCUMENTED, NOT INSTALLED (Phase 3)
+
+- The official CLI reference documents `claude -p "<prompt>" --output-format
+  json --permission-mode acceptEdits` for non-interactive use. `-p/--print`
+  exits after the response; `--output-format` accepts `text`, `json` and
+  `stream-json`; `--model` accepts an alias such as `haiku`/`sonnet` or a full
+  model id.
+- `backends/claude.yaml` uses the documented command without `--model`, so it
+  inherits the user's configured Claude model. It is intended for Codex or
+  OpenCode as orchestrator and is deliberately **not** in the default chains,
+  so Claude-as-orchestrator does not delegate to itself unless explicitly
+  pinned with `--backend claude`.
+- `acceptEdits` permits file edits in the isolated worktree. Bash approval
+  still depends on the user's settings; use a worker CLI with `--auto`/`-y`
+  when unattended shell commands are required.
+- JSON output/usage shape is unverified locally because `claude` is not
+  installed. Do not run a real model call in automated tests.
+
 ## Auth probes used by `bullpen doctor`
 
 Doctor runs a non-billable probe when the YAML has `auth_check`, reads **only the exit
@@ -166,6 +186,7 @@ code**, and never stores or prints stdout/stderr because those may contain accou
 | opencode | `opencode auth list` |
 | kilo | `kilo auth list` |
 | codex | `codex login status` |
+| claude | `claude auth status` (documented; not installed here) |
 | local, openrouter-free | no provider-specific probe; doctor reports `skipped` |
 | kimi, vibe, qwen, agy | no safe non-billable auth probe; doctor reports `skipped` |
 
@@ -204,3 +225,5 @@ clear an unhealthy mark or cooldown after fixing credentials.
 - `local` requires a running Ollama and a pulled model.
 - `openrouter-free` model ids and OpenRouter provider prefix; re-check with
   `opencode models`.
+- `claude` JSON output, token usage events and Bash-approval behavior; the CLI
+  is not installed on this machine.
