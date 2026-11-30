@@ -1,0 +1,21 @@
+{
+  "name": "bullpen",
+  "description": "Bullpen plugin marketplace",
+  "owner": {
+    "name": "Bullpen contributors"
+  },
+  "plugins": [
+    {
+      "name": "bullpen",
+      "source": "./",
+      "description": "Delegate bounded coding tasks to cheaper agent CLIs in isolated git worktrees.",
+      "category": "productivity",
+      "tags": [
+        "delegation",
+        "worktree",
+        "agents",
+        "tokens"
+      ]
+    }
+  ]
+}
