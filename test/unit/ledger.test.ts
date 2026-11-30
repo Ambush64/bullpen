@@ -44,6 +44,19 @@ describe("ledger", () => {
     expect(JSON.parse(lines[0] ?? "")).toEqual(line);
   });
 
+  it("labels supplied orchestrator tokens as session-jsonl", async () => {
+    const line = await appendLedger(makeReport(), {
+      repo: "/tmp/repo",
+      class: "tests",
+      briefTokens: 2100,
+      reviewTokens: 1400,
+    });
+
+    expect(line.orchestrator_tokens_spent).toEqual({ brief: 2100, review: 1400 });
+    expect(line.measurement).toBe("session-jsonl");
+    expect(line.net_saved_est).toBe(700 - 2100 - 1400);
+  });
+
   it("appends one line per run", async () => {
     await appendLedger(makeReport(), { repo: "/tmp/repo", class: "tests" });
     await appendLedger(makeReport({ run_id: "2026-01-02T00-00-00Z-bbbb" }), {

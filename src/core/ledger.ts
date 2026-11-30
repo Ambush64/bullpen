@@ -77,19 +77,26 @@ export interface LedgerContext {
   /** Phase 3 fills these from the orchestrator session JSONL. */
   briefTokens?: number;
   reviewTokens?: number;
+  /** Defaults to session-jsonl when either token count is supplied. */
+  measurement?: LedgerLine["measurement"];
   now?: Date;
 }
 
 /**
- * Appends a worker-side ledger line. Phase 1 writes zeros for the
- * orchestrator-side fields and marks the measurement as an estimate.
- * TODO(Phase 3): read Claude session JSONL for brief/review tokens.
+ * Appends a worker-side ledger line. The delegate path has no orchestrator
+ * session file yet, so it writes zero orchestrator tokens and marks the line
+ * as an estimate. Callers that already measured a Claude session can pass
+ * brief/review token counts and get a `session-jsonl` line.
  */
 export async function appendLedger(report: Report, context: LedgerContext): Promise<LedgerLine> {
   const briefTokens = context.briefTokens ?? 0;
   const reviewTokens = context.reviewTokens ?? 0;
   const workerTokens = report.worker_tokens.input + report.worker_tokens.output;
   const avoided = estimateAvoidedTokens(report.worker_tokens.input, report.worker_tokens.output);
+  const measured =
+    context.briefTokens !== undefined || context.reviewTokens !== undefined;
+  const measurement =
+    context.measurement ?? (measured ? ("session-jsonl" as const) : ("estimate" as const));
 
   const line: LedgerLine = LedgerLineSchema.parse({
     run_id: report.run_id,
@@ -102,7 +109,7 @@ export async function appendLedger(report: Report, context: LedgerContext): Prom
     worker_tokens: workerTokens,
     est_orchestrator_tokens_avoided: avoided,
     net_saved_est: avoided - briefTokens - reviewTokens,
-    measurement: "estimate",
+    measurement,
   });
 
   const target = ledgerPath();
