@@ -53,6 +53,9 @@ bullpen doctor                 # detect, auth smoke test, cooldown state (10 min
 bullpen doctor --quiet         # one line, or only problems
 bullpen backends
 
+# one command, no brief file:
+bullpen delegate --class tests --files test/a.test.js --verify "npm test" --goal "Write tests for src/a.js."
+bullpen land latest --if-clean # land it unless the run reports risks
 bullpen mark                   # before writing a brief: measure its tokens
 bullpen delegate --brief brief.md                 # auto router
 bullpen delegate --brief brief.md --backend kilo  # pin one backend
@@ -80,6 +83,39 @@ hook is copied as a file and the note explains how to wire it. The repo is also
 a Claude plugin/marketplace (`.claude-plugin/` and `hooks/hooks.json`) using the
 standard `skills/` and `commands/` layout.
 
+## When to delegate
+
+Delegating has a fixed cost: Claude loads the skill, sends the command and reads
+the result. That took about 14,000 to 18,000 weighted tokens in our passing runs
+and grew little with task size, so below some size doing the task directly is
+cheaper.
+
+| Size of the work | Advice |
+| --- | --- |
+| under about 50 lines | do it yourself |
+| about 50 to 100 lines | borderline; not measured |
+| about 100 lines or more, or many files | delegate |
+| about 300 lines across 3 files or more | delegate; the largest saving measured |
+
+Measured on Windows with Claude Haiku at low effort, writing tests, with a free
+Kilo worker. Each Bullpen figure is a single run.
+
+| Task | Claude alone | With Bullpen | Saved |
+| --- | --- | --- | --- |
+| tests for one module (about 100 to 160 lines) | 19,584 and 30,861 | 13,696 | 30% to 56% |
+| tests for three modules (about 340 to 390 lines) | 44,738 and 47,550 | 17,710 | 60% to 63% |
+
+- The two size limits below 100 lines are estimated from the fixed cost, not
+  measured. Other models, efforts and task types are untested.
+- Claude alone varied by more than half between runs of the same small task.
+- Worker tokens are not counted above (56,000 to 173,000 on the free model).
+- Bullpen took about 2.5 to 3.5 times longer.
+- A passing verify command does not prove quality. One three-module run passed
+  `npm test` but its tests missed a seeded bug. The worker is now told to test
+  every limit and error condition, and the next run passed.
+- The first version of the skill used 82% more tokens than Claude alone on a
+  small task: it wrote a brief file and took eight turns instead of three.
+
 ## Measuring orchestrator tokens
 
 `bullpen report` labels every avoided/net-saved number as an estimate. Only
@@ -106,9 +142,9 @@ detection has been checked only in the Claude desktop app.
 
 ## Evals
 
-`evals/` runs 10 tasks by Claude alone and through Bullpen and tables the
-measured tokens. It has only been run with a stand-in for Claude, so there are no
-savings results yet. See [evals/README.md](evals/README.md).
+`evals/` runs 11 tasks by Claude alone and through Bullpen and tables the
+measured tokens. The few real runs so far are summarised under
+"When to delegate". See [evals/README.md](evals/README.md).
 
 ## Briefs
 

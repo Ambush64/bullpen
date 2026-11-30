@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
-import { parse as parseYaml } from "yaml";
+import { parse as parseYaml, stringify as toYaml } from "yaml";
 
 export const TASK_CLASSES = [
   "tests",
@@ -111,6 +111,38 @@ const SECRET_PATTERNS: ReadonlyArray<[RegExp, string]> = [
     "key/token/password assignment",
   ],
 ];
+
+export interface InlineBrief {
+  goal: string;
+  class: string;
+  files: string[];
+  verify: string;
+  private?: boolean;
+}
+
+const MAX_TITLE_CHARS = 72;
+
+/**
+ * A brief given on the command line. Writing a brief file costs the
+ * orchestrator extra turns; the worker prompt already adds the standard rules.
+ */
+export function inlineBrief(options: InlineBrief): ParsedBrief {
+  const goal = options.goal.trim();
+  const firstLine = goal.split(/\r?\n/)[0] ?? "";
+  const frontmatter = toYaml({
+    title: firstLine.slice(0, MAX_TITLE_CHARS).trim(),
+    class: options.class,
+    files: options.files.flatMap((entry) =>
+      entry
+        .split(",")
+        .map((part) => part.trim())
+        .filter((part) => part.length > 0),
+    ),
+    verify: options.verify,
+    privacy: options.private ? "private" : "normal",
+  });
+  return parseBrief(`---\n${frontmatter}---\n## Goal\n\n${goal}\n`, "inline brief");
+}
 
 /**
  * PLAN.md §9: reject missing verify/files, .env files and obvious secrets.

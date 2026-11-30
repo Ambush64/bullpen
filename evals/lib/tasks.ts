@@ -57,5 +57,5 @@ export function buildPrompt(task: EvalTask, arm: Arm, worker: string): string {
     `Only change: ${task.files.join(", ")}`,
   ].join("\n");
   if (arm === "alone") return base;
-  return `${base}\n\nUse the Bullpen skill: delegate this task with \`bullpen delegate --backend ${worker}\`, read the report, and land it with \`bullpen land\` if it succeeded.`;
+  return `${base}\n\nUse the Bullpen skill to delegate this task with \`--backend ${worker}\`, and land the result if it succeeds.`;
 }

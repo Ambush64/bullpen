@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -73,7 +73,10 @@ export async function prepareRun(
   arm: Arm,
   options: PrepareOptions,
 ): Promise<RunSpace> {
-  const root = await mkdtemp(path.join(options.tmpDir ?? os.tmpdir(), "bullpen-eval-"));
+  // Claude Code asks for approval on Windows short names such as `NAME~1`.
+  const root = await realpath(
+    await mkdtemp(path.join(options.tmpDir ?? os.tmpdir(), "bullpen-eval-")),
+  );
   const repo = path.join(root, "repo");
   const bullpenHome = path.join(root, "home");
   const base = options.env ?? process.env;

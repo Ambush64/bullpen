@@ -69,11 +69,11 @@ async function snapshot(root: string): Promise<string> {
 }
 
 describe("eval tasks", () => {
-  it("ships the three tests, two refactor, two bugfix, one migration, one docs and one explore task", () => {
+  it("ships the four tests, two refactor, two bugfix, one migration, one docs and one explore task", () => {
     const counts: Record<string, number> = {};
     for (const task of tasks) counts[task.class] = (counts[task.class] ?? 0) + 1;
     expect(counts).toEqual({
-      tests: 3,
+      tests: 4,
       refactor: 2,
       bugfix: 2,
       migration: 1,
@@ -134,6 +134,19 @@ describe("eval tasks", () => {
         "utf8",
       );
       expect((await check(task)).code).toBe(1);
+    },
+  );
+
+  it.each(["discounts", "inventory", "shipping"])(
+    "tests-suite: rejects the work when the %s tests are missing",
+    async (name) => {
+      const task = byId("tests-suite");
+      await prepare(task);
+      await solve(task);
+      await rm(path.join(dir, "test", `${name}.test.js`));
+      const outcome = await check(task);
+      expect(outcome.code).toBe(1);
+      expect(outcome.stderr).toContain(name);
     },
   );
 

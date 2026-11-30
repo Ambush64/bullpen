@@ -1,16 +1,22 @@
 import { appendLanded, appendReview } from "../core/ledger.js";
 import { captureReview } from "../core/measure/capture.js";
-import { readReport } from "../core/report.js";
+import { listReports, readReport, realRisks } from "../core/report.js";
 import { landRun, resolveRepoRoot, type LandResult } from "../core/workspace.js";
 
 export interface LandOptions {
   repo?: string;
   /** Claude session JSONL used for token capture; see `bullpen mark`. */
   session?: string;
+  /** Refuse a run that reports risks, so that they are reviewed first. */
+  ifClean?: boolean;
 }
 
-export async function land(runId: string, options: LandOptions = {}): Promise<LandResult> {
+export async function land(id: string, options: LandOptions = {}): Promise<LandResult> {
   const repoRoot = await resolveRepoRoot(options.repo ?? process.cwd());
+  const runId = id === "latest" ? (await listReports(repoRoot))[0]?.run_id : id;
+  if (runId === undefined) {
+    throw new Error("there are no runs to land");
+  }
 
   let report;
   try {
@@ -25,6 +31,14 @@ export async function land(runId: string, options: LandOptions = {}): Promise<La
   if (report.status !== "success") {
     throw new Error(
       `run ${runId} has status "${report.status}"; only successful runs can be landed`,
+    );
+  }
+
+  const risks = realRisks(report.risks);
+  if (options.ifClean && risks.length > 0) {
+    throw new Error(
+      `run ${runId} was not landed because it has risks: ${risks.join("; ")}. ` +
+        `Review them, then run \`bullpen land ${runId}\` or \`bullpen discard ${runId}\``,
     );
   }
 

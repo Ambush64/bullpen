@@ -14,6 +14,26 @@ function stringValue(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
+/** OpenCode and Kilo put per-step usage in `part.tokens`. */
+function partUsage(value: LooseObject): { input: number; output: number } | undefined {
+  const tokens = isObject(value.part) ? value.part.tokens : undefined;
+  if (!isObject(tokens)) return undefined;
+  const count = (field: unknown): number => (typeof field === "number" ? field : 0);
+  const cache = isObject(tokens.cache) ? tokens.cache : {};
+  // Cache reads are repeats of earlier input, so they are not counted again.
+  return {
+    input: count(tokens.input) + count(cache.write),
+    output: count(tokens.output) + count(tokens.reasoning),
+  };
+}
+
+/** A string error, or the message nested in an error object. */
+function errorMessage(error: unknown): string | undefined {
+  if (!isObject(error)) return stringValue(error);
+  const data = isObject(error.data) ? error.data : {};
+  return stringValue(data.message) ?? stringValue(error.message);
+}
+
 /**
  * Tolerant JSONL parser for codex `--json` and similar event streams.
  * Unknown events are ignored rather than failing the run.
@@ -41,11 +61,11 @@ export function parseJsonl(stdout: string): NormalizedEvent[] {
 
     if (type === "error" || value.error !== undefined) {
       const message =
-        stringValue(value.message) ?? stringValue(value.error) ?? "worker reported an error";
+        stringValue(value.message) ?? errorMessage(value.error) ?? "worker reported an error";
       events.push({ type: "error", message });
     }
 
-    const usage = extractUsage(value);
+    const usage = partUsage(value) ?? extractUsage(value);
     if (usage) {
       events.push({ type: "usage", ...usage });
     }

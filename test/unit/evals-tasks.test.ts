@@ -79,7 +79,7 @@ describe("buildPrompt", () => {
     expect(alone).toContain("test/a.test.js");
     expect(alone).not.toMatch(/bullpen/i);
     expect(bullpen).toBe(
-      `${alone}\n\nUse the Bullpen skill: delegate this task with \`bullpen delegate --backend fake\`, read the report, and land it with \`bullpen land\` if it succeeded.`,
+      `${alone}\n\nUse the Bullpen skill to delegate this task with \`--backend fake\`, and land the result if it succeeds.`,
     );
   });
 });

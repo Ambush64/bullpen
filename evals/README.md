@@ -1,14 +1,14 @@
 # Bullpen evals
 
-Runs 10 tasks twice, by Claude alone and by Claude delegating through Bullpen,
+Runs 11 tasks twice, by Claude alone and by Claude delegating through Bullpen,
 and writes a table of measured orchestrator tokens, pass rate and wall time.
 
 Design: `docs/superpowers/specs/2026-11-30-phase4-evals-design.md`.
 
 ## Status
 
-Built and tested with a stand-in for Claude only. **No real run has been made**,
-so there are no savings numbers yet.
+A few small real runs have been made on Windows (see `ROADMAP.md`). They are too
+few to say whether Bullpen saves tokens in general.
 
 ## Try it without spending quota
 
@@ -21,7 +21,7 @@ The table is labelled `STAND-IN RUN: not a measurement`.
 ## Real runs
 
 Real runs start Claude sessions and spend your plan quota or API credit: two per
-task per repeat, so 20 for the full set once. Delegation also uses the chosen
+task per repeat, so 22 for the full set once. Delegation also uses the chosen
 worker backend. Start with one pair:
 
 ```bash
@@ -40,6 +40,7 @@ npm run eval -- --real --model <name> --worker <backend> --tasks tests-shipping
 | `--out <dir>` / `--resume <dir>` | new results directory, or continue an interrupted one |
 | `--max-budget-usd <n>` | passed to Claude |
 | `--keep` | keep each run directory for inspection |
+| `--work-dir <dir>` | where run directories are made (default: the temp directory) |
 
 Results go to `evals/results/<time>/` as `meta.json`, `results.jsonl` and
 `table.md`. `--resume` refuses a different model, worker, repeat count, effort,
@@ -50,6 +51,9 @@ settings (`CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN`, the Bedrock, Vertex an
 Foundry switches, `CLAUDE_CODE_GIT_BASH_PATH`). If a run started from the desktop
 app cannot sign in, log in with `claude` and run the evals from a plain terminal.
 Both arms may spend up to the task timeout (30 minutes) in one shell command.
+
+Claude Code loads `CLAUDE.md` files from every directory above a run, so a real
+batch is refused when `--work-dir` has any above it.
 
 On Windows, `claude.cmd` (an npm launcher) is refused; pass the `.exe`.
 

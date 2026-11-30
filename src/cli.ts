@@ -17,6 +17,7 @@ import { formatInit, init, type InitTarget } from "./commands/init.js";
 import { formatMode, getMode, setMode, type ModeValue } from "./commands/mode.js";
 import { formatReportTable, report } from "./commands/report.js";
 import { formatStatusTable, status } from "./commands/status.js";
+import { inlineBrief, type ParsedBrief } from "./core/brief.js";
 import { packageRoot } from "./util/paths.js";
 
 function version(): string {
@@ -60,6 +61,46 @@ function printDelegateResults(results: DelegateManyResult[]): void {
   }
 }
 
+interface BriefFlags {
+  brief: string[];
+  goal?: string;
+  class?: string;
+  files: string[];
+  verify?: string;
+  private?: boolean;
+}
+
+function briefsFrom(options: BriefFlags): Array<string | ParsedBrief> {
+  if (options.goal === undefined) {
+    if (options.brief.length === 0) {
+      throw new Error("at least one --brief is required, or --goal");
+    }
+    return options.brief;
+  }
+  if (options.brief.length > 0) {
+    throw new Error("use either --brief or --goal, not both");
+  }
+  const { goal, files, verify } = options;
+  const taskClass = options.class;
+  const missing = [
+    ...(taskClass === undefined ? ["--class"] : []),
+    ...(files.length === 0 ? ["--files"] : []),
+    ...(verify === undefined ? ["--verify"] : []),
+  ];
+  if (taskClass === undefined || verify === undefined || missing.length > 0) {
+    throw new Error(`--goal also needs ${missing.join(", ")}`);
+  }
+  return [
+    inlineBrief({
+      goal,
+      class: taskClass,
+      files,
+      verify,
+      ...(options.private ? { private: true } : {}),
+    }),
+  ];
+}
+
 const program = new Command();
 
 program
@@ -86,14 +127,23 @@ program
     collect,
     [] as string[],
   )
+  .option("--goal <text>", "describe the task here instead of writing a brief file")
+  .option("--class <class>", "with --goal: task class, such as tests or docs")
+  .option(
+    "--files <paths>",
+    "with --goal: paths the worker may change (comma separated, repeatable)",
+    collect,
+    [] as string[],
+  )
+  .option("--verify <command>", "with --goal: command that proves the work")
+  .option("--private", "with --goal: skip backends that may train on data")
   .option("--backend <id>", "backend id, or auto to use the router chain", "auto")
   .option("--model <model>", "override the backend's default model")
   .option("--repo <dir>", "repository root (default: current directory)")
   .option("--parallel <n>", `run up to N briefs concurrently (max ${MAX_PARALLEL})`, "1")
   .option("--session <jsonl>", SESSION_HELP)
   .action(
-    (options: {
-      brief: string[];
+    (options: BriefFlags & {
       backend: string;
       model?: string;
       repo?: string;
@@ -101,9 +151,7 @@ program
       session?: string;
     }) =>
       guard(async () => {
-        if (options.brief.length === 0) {
-          throw new Error("at least one --brief is required");
-        }
+        const briefs = briefsFrom(options);
 
         const parallel = Number.parseInt(options.parallel, 10);
         if (!Number.isInteger(parallel) || parallel < 1) {
@@ -114,7 +162,7 @@ program
         }
 
         const results = await delegateMany({
-          briefs: options.brief,
+          briefs,
           backend: options.backend,
           ...(options.model !== undefined ? { model: options.model } : {}),
           ...(options.repo !== undefined ? { repo: options.repo } : {}),
@@ -219,12 +267,13 @@ program
   .description("merge a successful run's branch into the current branch and remove its worktree")
   .option("--repo <dir>", "repository root (default: current directory)")
   .option("--session <jsonl>", SESSION_HELP)
-  .action((runId: string, options: { repo?: string; session?: string }) =>
+  .option("--if-clean", "land only if the run reports no risks")
+  .action((runId: string, options: { repo?: string; session?: string; ifClean?: boolean }) =>
     guard(async () => {
       const result = await land(runId, options);
       console.log(
         result.alreadyLanded
-          ? `run ${runId} is already landed`
+          ? `${result.branch} is already landed`
           : `landed ${result.branch} into the current branch`,
       );
     }),

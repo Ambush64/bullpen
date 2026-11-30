@@ -31,6 +31,14 @@ switch (behavior) {
     break;
   }
 
+  case "clean": {
+    ensureTarget();
+    appendFileSync(target, "// fake edit\n", "utf8");
+    emit({ summary: "Fake backend finished.", risks: ["none"] });
+    process.exit(0);
+    break;
+  }
+
   case "429": {
     process.stderr.write("Error: 429 rate limit exceeded: out of extra usage\n");
     process.exit(1);

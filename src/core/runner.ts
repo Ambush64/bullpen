@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { resolveWindowsCommand } from "../util/win-shim.js";
 
 export interface ProcessResult {
   exitCode: number | null;
@@ -93,9 +94,17 @@ export function runProcess(
       return current + chunk.toString("utf8");
     };
 
-    const child = spawn(command, args, {
+    // OpenCode and Kilo take their project from PWD, which a shell leaves
+    // pointing at the user's repository rather than the worktree.
+    const env = { ...(options.env ?? sanitizeEnv()), PWD: options.cwd };
+    const target =
+      process.platform === "win32" && !options.shell
+        ? resolveWindowsCommand(command, env)
+        : { command, prefix: [] };
+
+    const child = spawn(target.command, [...target.prefix, ...args], {
       cwd: options.cwd,
-      env: options.env ?? sanitizeEnv(),
+      env,
       shell: options.shell ?? false,
       detached: process.platform !== "win32",
       windowsHide: true,

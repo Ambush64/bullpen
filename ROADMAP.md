@@ -8,7 +8,7 @@ The Claude session JSONL parser, `bullpen report`, `bullpen init` for
 Claude/Codex/OpenCode, the Claude plugin manifests, an optional `claude`
 worker backend and brief/review token capture (`bullpen mark`) are in place.
 `npm run build`, `npm run lint`, `npm run typecheck` and `npm test` pass
-(31 test files, 250 tests). An earlier manual smoke test installed the Claude
+(34 test files, 263 tests). An earlier manual smoke test installed the Claude
 files into a temp repo, ran `report --json`, and `npm pack --dry-run` confirmed
 `.claude-plugin/` is in the package.
 
@@ -248,7 +248,7 @@ from Codex.
 
 ### Phase 4 — evals and proof
 
-- [x] Fixture repo + 10 tasks (3 tests, 2 refactor, 2 bugfix, 1 migration,
+- [x] Fixture repo + 11 tasks (4 tests, 2 refactor, 2 bugfix, 1 migration,
   1 docs, 1 explore), hidden checks and a harness (`npm run eval`, see
   `evals/README.md`).
 - [ ] Paired runs: Claude-alone vs Bullpen; real tokens, pass rate, wall time.
@@ -424,5 +424,26 @@ For the Phase 2 exit behavior, tests cover:
   `report` ignores credit on older failed lines. 162 tests pass.
 - **2026-11-30 - eval harness:** `evals/` fixture, 10 tasks, headless runner and
   result table. No real model run yet. 250 tests pass.
-- **Next:** one real eval pilot pair, then real Codex/plugin validation and the remaining unverified backend
-  shapes.
+- **2026-11-30 - first real runs:** fixed npm `.cmd` launchers not starting on
+  Windows, workers taking their project from an inherited `PWD` (Kilo edited the
+  main tree), and Kilo's event log landing in the report summary. A real Kilo
+  delegation with `kilo/kilo-auto/free` then succeeded; the default model needed
+  a sign-in. The eval pilot stopped at "Not logged in" for both arms. 260 tests
+  pass.
+- **2026-11-30 - first eval pilot:** after sign-in, runs inherited a stray
+  `CLAUDE.md` above the temp folder and were blocked on a Windows short path;
+  both fixed (`--work-dir`, canonical paths). One valid pair (`tests-shipping`,
+  Haiku, low effort, Kilo worker): both passed; orchestrator tokens 19,584 alone
+  vs 35,677 with Bullpen (82% more), 22s vs 212s. 263 tests pass.
+- **2026-11-30 - cheaper delegation:** the pilot's overhead was eight turns, a
+  brief written twice and a verbose skill. Added `delegate --goal` (no brief
+  file), `land latest --if-clean`, a compact command output, an out-of-scope
+  file risk, a shorter skill with a size rule, and worker rules for test
+  coverage and short risk lists. Real Haiku runs, one Bullpen run per size:
+  one test module 13,696 tokens vs 19,584 and 30,861 alone; three modules
+  17,710 vs 44,738 and 47,550 (results in `README.md`, "When to delegate"). One
+  earlier three-module run missed a seeded bug despite a passing verify. The
+  short-risk-list rule was added after these runs and has not been run for real.
+- **Next:** repeats, a 50-line task to test the lower size limit, other task
+  classes and models, then real Codex/plugin
+  validation and the remaining unverified backend shapes.

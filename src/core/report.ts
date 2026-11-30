@@ -46,6 +46,8 @@ export const ReportSchema = z.object({
 export type Report = z.infer<typeof ReportSchema>;
 
 export const MAX_SUMMARY_WORDS = 150;
+/** A second limit for text with few spaces, such as an unparsed log. */
+const MAX_SUMMARY_CHARS = 1200;
 
 /**
  * Collapse whitespace and cut the summary to at most `maxWords` words.
@@ -62,13 +64,21 @@ export function trimSummary(text: string, maxWords = MAX_SUMMARY_WORDS): string 
   }
 
   const words = normalized.split(" ");
-  if (words.length <= maxWords) {
-    return normalized;
+  let result = normalized;
+  if (words.length > maxWords) {
+    const kept = words.slice(0, maxWords);
+    kept[kept.length - 1] = `${kept[kept.length - 1]}…`;
+    result = kept.join(" ");
   }
 
-  const kept = words.slice(0, maxWords);
-  kept[kept.length - 1] = `${kept[kept.length - 1]}…`;
-  return kept.join(" ");
+  return result.length <= MAX_SUMMARY_CHARS
+    ? result
+    : `${result.slice(0, MAX_SUMMARY_CHARS - 1)}…`;
+}
+
+/** Risks worth reading: workers write "none" when there are none. */
+export function realRisks(risks: string[]): string[] {
+  return risks.filter((risk) => !/^\s*(none|n\/a)\.?\s*$/i.test(risk));
 }
 
 export function runsDir(repoRoot: string): string {

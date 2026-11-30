@@ -9,7 +9,13 @@ import {
   type NormalizedEvent,
 } from "../core/parsers/index.js";
 import type { ProcessResult } from "../core/runner.js";
-import { trimSummary, writeReport, type Report, type ReportStatus } from "../core/report.js";
+import {
+  realRisks,
+  trimSummary,
+  writeReport,
+  type Report,
+  type ReportStatus,
+} from "../core/report.js";
 import { appendLedger } from "../core/ledger.js";
 import { claimBrief } from "../core/measure/capture.js";
 import { runNative } from "../core/transports/native.js";
@@ -29,7 +35,8 @@ import {
 } from "../core/workspace.js";
 
 export interface DelegateOptions {
-  brief: string;
+  /** A brief file, or a brief built from command-line options. */
+  brief: string | ParsedBrief;
   /** "auto" (default) uses the router chain; any other value pins one backend. */
   backend?: string;
   repo?: string;
@@ -44,7 +51,7 @@ export interface DelegateResult {
 }
 
 export interface DelegateManyOptions {
-  briefs: string[];
+  briefs: Array<string | ParsedBrief>;
   backend?: string;
   repo?: string;
   model?: string;
@@ -101,6 +108,13 @@ export function buildPrompt(parsed: ParsedBrief): string {
     "- Do not add dependencies, push, or change git remotes.",
     "- Do not print secrets, API keys or .env contents.",
     "- Run the verify command yourself when possible.",
+    // A passing verify says nothing about what written tests would catch.
+    ...(brief.class === "tests"
+      ? [
+          "- Test each error condition and each limit, with values at and just past each limit,",
+          "  so that every test fails if the condition it covers were wrong.",
+        ]
+      : []),
     "",
     "When finished, end your reply with:",
     "",
@@ -108,7 +122,7 @@ export function buildPrompt(parsed: ParsedBrief): string {
     "(at most 120 words: what changed, what you verified, what the reviewer must know)",
     "",
     "## Risks",
-    "- (one risk per line, or 'none')",
+    "- (only what the reviewer must act on before merging, at most 3 lines; otherwise 'none')",
   ].join("\n");
 }
 
@@ -248,6 +262,22 @@ async function runAttempt(
   };
 }
 
+/** Changed files that no entry of the brief's file list covers. */
+function outsideScope(changed: string[], allowed: string[]): string[] {
+  const clean = (value: string): string =>
+    value.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
+  const entries = allowed.map(clean);
+  return changed.filter((file) => {
+    const name = clean(file);
+    return !entries.some((entry) => name === entry || name.startsWith(`${entry}/`));
+  });
+}
+
+function allRisks(reported: string[], outside: string[]): string[] {
+  if (outside.length === 0) return reported;
+  return [`changed files outside the brief: ${outside.join(", ")}`, ...realRisks(reported)];
+}
+
 async function writeRunReport(
   repoRoot: string,
   report: Report,
@@ -273,7 +303,8 @@ async function delegateOne(
   briefTokens?: number,
 ): Promise<DelegateResult> {
   const started = Date.now();
-  const parsed = await parseBriefFile(options.brief);
+  const parsed =
+    typeof options.brief === "string" ? await parseBriefFile(options.brief) : options.brief;
 
   const issues = lintBrief(parsed);
   if (issues.length > 0) {
@@ -473,7 +504,10 @@ async function delegateOne(
       exit_code: verify?.exit_code ?? -1,
       tail: verify?.tail ?? `not run (${status})`,
     },
-    risks: collectRisks(lastOutcome?.events ?? []),
+    risks: allRisks(
+      collectRisks(lastOutcome?.events ?? []),
+      outsideScope(staged.files, parsed.brief.files),
+    ),
     worker_tokens: workerTokens,
     duration_sec: Math.round((Date.now() - started) / 100) / 10,
     worktree: worktreeRelative(workspace),
@@ -527,6 +561,7 @@ export async function delegateMany(
 
       const brief = options.briefs[index];
       if (brief === undefined) return;
+      const label = typeof brief === "string" ? brief : (brief.path ?? "brief");
 
       try {
         const single: DelegateOptions = {
@@ -536,10 +571,10 @@ export async function delegateMany(
           ...(options.model !== undefined ? { model: options.model } : {}),
         };
         const result = await delegateOne(single, repoRoot, claim?.shares[index]);
-        results[index] = { brief, report: result.report, reportPath: result.reportPath };
+        results[index] = { brief: label, report: result.report, reportPath: result.reportPath };
       } catch (error) {
         results[index] = {
-          brief,
+          brief: label,
           error: error instanceof Error ? error.message : String(error),
         };
       }
@@ -553,10 +588,34 @@ export async function delegateMany(
   return results;
 }
 
+const SHOWN_FILES = 10;
+const SHOWN_TAIL_CHARS = 800;
+
+/**
+ * What the orchestrator reads, so it need not open report.json. Passing test
+ * output is left out: verify's exit code already says it.
+ */
 export function describeRun(report: Report, reportPath: string): string {
-  return [
+  const lines = [
     `run ${report.run_id}: ${report.status} (${report.backend}, ${report.model}) in ${report.duration_sec}s`,
     report.summary,
-    `report: ${reportPath}`,
-  ].join("\n");
+  ];
+  const files = report.files_changed;
+  if (files.length > 0) {
+    const more = files.length > SHOWN_FILES ? ` and ${files.length - SHOWN_FILES} more` : "";
+    const size = report.diffstat.trim().split("\n").at(-1)?.trim();
+    lines.push(
+      `files: ${files.slice(0, SHOWN_FILES).join(", ")}${more}${size ? ` (${size})` : ""}`,
+    );
+  }
+  const risks = realRisks(report.risks);
+  if (risks.length > 0) lines.push(`risks: ${risks.join("; ")}`);
+  if (report.status === "failed_verify") {
+    lines.push(
+      `verify failed (exit ${report.verify.exit_code}):`,
+      report.verify.tail.slice(-SHOWN_TAIL_CHARS),
+    );
+  }
+  lines.push(`report: ${reportPath}`);
+  return lines.join("\n");
 }

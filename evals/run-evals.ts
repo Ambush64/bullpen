@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { claudeVersion, resolveClaude } from "./lib/claude.js";
+import { instructionFiles } from "./lib/isolation.js";
 import { projectRoot } from "./lib/paths.js";
 import { openResults } from "./lib/results.js";
 import { runArm } from "./lib/run.js";
@@ -24,7 +25,8 @@ const USAGE = `usage: npm run eval -- (--real --model <name> | --claude <stand-i
   --out <dir>            new results directory (default: evals/results/<time>)
   --resume <dir>         continue an interrupted results directory
   --max-budget-usd <n>   passed to Claude
-  --keep                 keep the run directories`;
+  --keep                 keep the run directories
+  --work-dir <dir>       where run directories are made (default: the temp directory)`;
 
 function positive(value: string, name: string, integer: boolean): number {
   const number = Number(value);
@@ -48,6 +50,7 @@ async function evaluate(argv: string[], env: NodeJS.ProcessEnv): Promise<void> {
       out: { type: "string" },
       resume: { type: "string" },
       keep: { type: "boolean", default: false },
+      "work-dir": { type: "string" },
       "max-budget-usd": { type: "string" },
       help: { type: "boolean", default: false },
     },
@@ -86,6 +89,14 @@ async function evaluate(argv: string[], env: NodeJS.ProcessEnv): Promise<void> {
   );
 
   const version = values.real ? await claudeVersion(claude, armEnv(env)) : "stand-in";
+  const workDir = path.resolve(values["work-dir"] ?? os.tmpdir());
+  await mkdir(workDir, { recursive: true });
+  const inherited = values.real ? instructionFiles(await realpath(workDir)) : [];
+  if (inherited.length > 0) {
+    throw new Error(
+      `runs in ${workDir} would load ${inherited.join(", ")}; choose a --work-dir with no instruction files above it`,
+    );
+  }
   const started = new Date().toISOString();
   const dir = path.resolve(
     values.resume ?? values.out ?? path.join(root, "evals", "results", started.replace(/[:.]/g, "-")),
@@ -143,6 +154,7 @@ async function evaluate(argv: string[], env: NodeJS.ProcessEnv): Promise<void> {
       ...(values.model !== undefined ? { model: values.model } : {}),
       ...(budget !== undefined ? { maxBudgetUsd: budget } : {}),
       keep: values.keep,
+      tmpDir: workDir,
       fixtureDir: path.join(root, "evals", "fixture-repo"),
       cliPath,
       env: runEnv,

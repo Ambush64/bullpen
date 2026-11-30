@@ -7,7 +7,7 @@ transport: native
 acp_agent: kilo
 command: ["kilo", "run", "--auto", "--format", "json", "{prompt}"]
 prompt_via: arg
-output: json
+output: jsonl
 cost_tier: free
 trains_on_data: maybe
 models:
@@ -18,4 +18,4 @@ quota:
   cooldown_on: ["429", "rate limit", "quota", "out of extra usage"]
   cooldown_minutes: 60
 classes: [tests, refactor, boilerplate, docs, explore, migration, bugfix]
-notes: "Verified in Phase 2 against Kilo 7.8.40: `kilo run --auto --format json '<prompt>'`. The JSON output shape was not verified without a real model call. The model is left at the CLI default."
+notes: "Verified in Phase 2 against Kilo 7.8.40: `kilo run --auto --format json '<prompt>'`. `--format json` prints one event per line (seen with 7.8.40 on Windows). The model is left at the CLI default."
