@@ -12,6 +12,7 @@ import {
 import { discard } from "./commands/discard.js";
 import { doctor, formatDoctorQuiet, formatDoctorTable } from "./commands/doctor.js";
 import { land } from "./commands/land.js";
+import { formatInit, init, type InitTarget } from "./commands/init.js";
 import { formatMode, getMode, setMode, type ModeValue } from "./commands/mode.js";
 import { formatReportTable, report } from "./commands/report.js";
 import { formatStatusTable, status } from "./commands/status.js";
@@ -161,6 +162,40 @@ program
       });
       console.log(formatMode(current));
     }),
+  );
+
+program
+  .command("init")
+  .description("install the Bullpen skill and commands into a repository")
+  .option("--claude", "install .claude skill, slash command and hook file")
+  .option("--codex", "install .codex skill and an AGENTS.md block")
+  .option("--opencode", "install .opencode skill and an AGENTS.md block")
+  .option("--repo <dir>", "repository root (default: current directory)")
+  .option("--force", "overwrite existing files and the AGENTS.md block")
+  .action(
+    (options: {
+      claude?: boolean;
+      codex?: boolean;
+      opencode?: boolean;
+      repo?: string;
+      force?: boolean;
+    }) =>
+      guard(async () => {
+        const targets: InitTarget[] = [];
+        if (options.claude) targets.push("claude");
+        if (options.codex) targets.push("codex");
+        if (options.opencode) targets.push("opencode");
+        if (targets.length !== 1) {
+          throw new Error("choose exactly one of --claude, --codex or --opencode");
+        }
+
+        const result = await init({
+          target: targets[0] as InitTarget,
+          ...(options.repo !== undefined ? { repo: options.repo } : {}),
+          ...(options.force !== undefined ? { force: options.force } : {}),
+        });
+        console.log(formatInit(result));
+      }),
   );
 
 program
