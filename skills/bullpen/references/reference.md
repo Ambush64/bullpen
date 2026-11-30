@@ -16,6 +16,11 @@ Repeat `--brief` and add `--parallel N` (max 4) for independent briefs. Each
 gets its own run id, worktree and report. Land them one at a time by run id, not
 with `land latest`.
 
+## Is it worth delegating?
+
+`bullpen suggest "<task>"` or `bullpen suggest --file task.md` gives a local,
+rough verdict for a person deciding. The skill does not call it.
+
 ## Routing
 
 The default `--backend auto` uses a chain per task class, applies `privacy` and

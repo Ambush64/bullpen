@@ -444,6 +444,9 @@ For the Phase 2 exit behavior, tests cover:
   17,710 vs 44,738 and 47,550 (results in `README.md`, "When to delegate"). One
   earlier three-module run missed a seeded bug despite a passing verify. The
   short-risk-list rule was added after these runs and has not been run for real.
+- **2026-11-30 - suggest:** `bullpen suggest` gives a local verdict (delegate,
+  do it yourself, unsure) from a prompt or Markdown file. Its limits and ratios
+  rest on the few Haiku runs above and have not been tuned further.
 - **Next:** repeats, a 50-line task to test the lower size limit, other task
   classes and models, then real Codex/plugin
   validation and the remaining unverified backend shapes.

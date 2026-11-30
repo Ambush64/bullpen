@@ -22,6 +22,12 @@ describe("bullpen skill", () => {
     );
   });
 
+  // An extra turn would cost the tokens the advice is meant to protect.
+  it("does not make the skill ask for a suggestion", async () => {
+    expect(await read("skills/bullpen/SKILL.md")).not.toContain("bullpen suggest");
+    expect(await read("commands/bullpen.md")).toContain("bullpen suggest");
+  });
+
   it("is what the slash command points to", async () => {
     const command = await read("commands/bullpen.md");
 

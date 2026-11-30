@@ -17,6 +17,7 @@ import { formatInit, init, type InitTarget } from "./commands/init.js";
 import { formatMode, getMode, setMode, type ModeValue } from "./commands/mode.js";
 import { formatReportTable, report } from "./commands/report.js";
 import { formatStatusTable, status } from "./commands/status.js";
+import { formatSuggestion, suggest } from "./commands/suggest.js";
 import { inlineBrief, type ParsedBrief } from "./core/brief.js";
 import { packageRoot } from "./util/paths.js";
 
@@ -170,6 +171,33 @@ program
           parallel,
         });
         printDelegateResults(results);
+      }),
+  );
+
+program
+  .command("suggest [task...]")
+  .description("say whether a task is worth delegating (local rules, no model call)")
+  .option("--file <md>", "a Markdown prompt or brief describing the task")
+  .option("--class <class>", "task class, if the text does not make it clear")
+  .option("--files <paths>", "files the task concerns (comma separated, repeatable)", collect, [])
+  .option("--repo <dir>", "repository root (default: current directory)")
+  .option("--json", "print machine-readable JSON")
+  .action(
+    (
+      task: string[],
+      options: { file?: string; class?: string; files: string[]; repo?: string; json?: boolean },
+    ) =>
+      guard(async () => {
+        const suggestion = await suggest({
+          ...(task.length > 0 ? { task: task.join(" ") } : {}),
+          ...(options.file !== undefined ? { file: options.file } : {}),
+          ...(options.class !== undefined ? { class: options.class } : {}),
+          ...(options.files.length > 0 ? { files: options.files } : {}),
+          ...(options.repo !== undefined ? { repo: options.repo } : {}),
+        });
+        console.log(
+          options.json ? JSON.stringify(suggestion, null, 2) : formatSuggestion(suggestion),
+        );
       }),
   );
 

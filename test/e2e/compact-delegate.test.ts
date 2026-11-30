@@ -233,6 +233,14 @@ describe("command line", () => {
     expect(await target()).toContain("// fake edit");
   }, 60_000);
 
+  it("suggests from the command line without touching the repository", async () => {
+    const result = await cli("suggest", "Write", "tests,", "about", "200", "lines");
+
+    expect(result).toMatchObject({ code: 0 });
+    expect(result.stdout).toContain("Suggestion: delegate");
+    expect(await status({ repo })).toEqual([]);
+  });
+
   it("refuses --goal together with --brief", async () => {
     const brief = await writeBrief(repo);
 

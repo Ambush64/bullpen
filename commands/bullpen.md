@@ -1,6 +1,6 @@
 ---
 description: Toggle Bullpen mode, check status, or delegate a bounded task
-argument-hint: on|off|status|<task>
+argument-hint: on|off|status|suggest <task>|<task>
 ---
 
 Handle `$ARGUMENTS`:
@@ -10,6 +10,9 @@ Handle `$ARGUMENTS`:
   the estimated savings. Mention that avoided/net-saved numbers are estimates and only landed runs
   are credited.
 - If it is empty, run `bullpen mode status`.
+- If it starts with `suggest`, run `bullpen suggest` with the rest: `--file <path>`
+  for a Markdown file, otherwise the task text in single quotes. Report the
+  verdict and reasons; do not start the task.
 - Otherwise, use the Bullpen skill (`skills/bullpen/SKILL.md`): run one
   `bullpen delegate --class ... --files ... --verify ... --goal ...` command and
   follow its "Run" and "Result" sections.
