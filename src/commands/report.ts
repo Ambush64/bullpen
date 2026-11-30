@@ -1,5 +1,5 @@
 import path from "node:path";
-import { readLedger, type LedgerLine } from "../core/ledger.js";
+import { latestPerRun, readLedger, type LedgerLine } from "../core/ledger.js";
 import { resolveRepoRoot } from "../core/workspace.js";
 import { toPosix } from "../util/paths.js";
 
@@ -99,7 +99,7 @@ export function buildReport(
   const since = parseSince(options.since ?? "all", now);
   const repo = options.repo ? normalizeRepo(options.repo) : undefined;
 
-  const selected = lines.filter((line) => {
+  const selected = latestPerRun(lines).filter((line) => {
     if (Date.parse(line.ts) < since.getTime()) return false;
     if (repo !== undefined && normalizeRepo(line.repo) !== repo) return false;
     return true;

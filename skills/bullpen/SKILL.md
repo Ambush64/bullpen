@@ -34,25 +34,33 @@ the worker's whole session. That is where the token savings come from.
 
 1. Run `bullpen doctor --quiet` once per session (cached for 10 minutes). If a
    backend is missing or unhealthy, either fix it or let the router skip it.
-2. Write `brief.md` using `references/brief-template.md`. It must be
+2. Run `bullpen mark` before writing the brief, so the tokens you spend on it
+   and on the review are measured. Land or discard a run before the next mark
+   (including a failed run you are about to retry), or its review goes
+   uncounted. Outside Claude Code it says the run will be labelled `estimate`;
+   carry on.
+3. Write `brief.md` using `references/brief-template.md`. It must be
    self-contained and include a `verify` command.
-3. Run `bullpen delegate --brief brief.md`. The default `--backend auto` uses the
+4. Run `bullpen delegate --brief brief.md`. The default `--backend auto` uses the
    task-class chain, applies `privacy`/`max_cost_usd`, skips cooling-down or
    unhealthy backends, and falls through on rate limits/auth/crashes (max three
    backend hops). Use `--backend <id>` only when you want to pin one backend;
    `--backend fake` is for testing the plumbing.
-4. To run independent briefs concurrently, repeat `--brief` and add
-   `--parallel N` (max 4). Each brief gets its own run id, worktree and report.
-5. Read **only** `.bullpen/runs/<run-id>/report.json`.
-6. Act on `status`:
+5. To run independent briefs concurrently, repeat `--brief` and add
+   `--parallel N` (max 4). Mark once; the brief tokens are split between them.
+   Each brief gets its own run id, worktree and report.
+6. Read **only** `.bullpen/runs/<run-id>/report.json`.
+7. Act on `status`:
    - `success`: skim `diffstat`, then `bullpen land <run-id>`.
-   - `failed_verify`: read `verify.tail`, refine the brief once, retry. After
-     two failures, do the work yourself.
+   - `failed_verify`: read `verify.tail`, `bullpen discard <run-id>`, then
+     mark, refine the brief once and retry. After two failures, do the work
+     yourself.
    - `timeout` or `worker_error`: inspect `attempts`, `summary` and
-     `verify.tail`; retry once or `bullpen discard <run-id>`.
+     `verify.tail`, then `bullpen discard <run-id>`; retry once from the mark.
    - `no_backend`: no backend was available (missing, cooling down, or
-     excluded by privacy/cost); run `bullpen doctor` and do the work yourself.
-7. Open the full diff only when `status != success`, `risks` mention something
+     excluded by privacy/cost); `bullpen discard <run-id>`, run
+     `bullpen doctor` and do the work yourself.
+8. Open the full diff only when `status != success`, `risks` mention something
    important, or the change touches a security-sensitive path.
 
 ## Setup
@@ -101,7 +109,7 @@ the worker's whole session. That is where the token savings come from.
 - Land without verify passing (the CLI enforces this).
 - Let a worker run without a timeout.
 
-## Phase 2 limits
+## Current limits
 
 - The router uses static chains and cooldown state; there is no learned routing
   or measured success-rate scoring yet.
@@ -109,6 +117,9 @@ the worker's whole session. That is where the token savings come from.
   responsibility.
 - `local` needs a running Ollama; `openrouter-free` needs OpenRouter auth. Both
   are unverified in this build.
-- The ledger records worker-side tokens only; orchestrator-side measurement
-  arrives in Phase 3.
+- Brief and review tokens are measured only from Claude Code sessions after
+  `bullpen mark`. All session usage from `mark` to `delegate`, and from the end
+  of `delegate` to `land`/`discard`, is counted, including unrelated work.
+  Subagent usage is not. If the session is not detected, pass
+  `--session <jsonl>` to `mark`, `delegate`, `land` and `discard`.
 - `report.json` is the contract. Do not parse the worker's raw log.

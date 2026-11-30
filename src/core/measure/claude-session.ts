@@ -35,12 +35,15 @@ function field(usage: Record<string, unknown>, snake: string, camel: string): nu
  * Parse the JSONL files Claude Code writes under
  * `~/.claude/projects/<project>/<session>.jsonl`.
  *
- * Only `message.usage` blocks are read. Malformed lines are ignored so a live
+ * Only `message.usage` blocks are read. Claude Code writes one line per content
+ * block and repeats the usage on each, so lines are counted once per
+ * `message.id` (the last one wins). Malformed lines are ignored so a live
  * session file with a partially written last line does not break measurement.
  * The parser is deliberately tolerant of snake_case and camelCase usage keys.
  */
 export function parseClaudeSessionJsonl(text: string): ClaudeUsage {
-  const usage: ClaudeUsage = { ...EMPTY_CLAUDE_USAGE };
+  // Keyed by message id; a line without one is its own message.
+  const messages = new Map<unknown, Record<string, unknown>>();
 
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -60,7 +63,13 @@ export function parseClaudeSessionJsonl(text: string): ClaudeUsage {
     const raw = (message as { usage?: unknown }).usage;
     if (raw === null || typeof raw !== "object") continue;
 
-    const block = raw as Record<string, unknown>;
+    const id = (message as { id?: unknown }).id;
+    messages.set(typeof id === "string" ? id : Symbol(), raw as Record<string, unknown>);
+  }
+
+  const usage: ClaudeUsage = { ...EMPTY_CLAUDE_USAGE };
+
+  for (const block of messages.values()) {
     const input = field(block, "input_tokens", "inputTokens");
     const output = field(block, "output_tokens", "outputTokens");
     const cacheRead = field(block, "cache_read_input_tokens", "cacheReadInputTokens");
@@ -81,6 +90,14 @@ export function parseClaudeSessionJsonl(text: string): ClaudeUsage {
 
   usage.total = usage.input + usage.output + usage.cache_read + usage.cache_creation;
   return usage;
+}
+
+/**
+ * One "tokens spent" number for the ledger. Cache reads are re-sent on every
+ * message and priced far lower, so they count at one tenth.
+ */
+export function weightedTokens(usage: ClaudeUsage): number {
+  return usage.input + usage.output + usage.cache_creation + Math.round(usage.cache_read / 10);
 }
 
 export async function readClaudeSessionUsage(file: string): Promise<ClaudeUsage> {

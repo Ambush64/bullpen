@@ -167,6 +167,7 @@ notes: "Free Zen models may use data for training."
  "worker_tokens":191100,"est_orchestrator_tokens_avoided":150000,
  "net_saved_est":146500,"measurement":"session-jsonl|estimate"}
 ```
+`land` and `discard` may append a newer line for a `run_id` with the review tokens; readers keep the last line per run.
 
 ---
 

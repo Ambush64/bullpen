@@ -66,15 +66,26 @@ export async function readLedger(): Promise<LedgerLine[]> {
   return lines;
 }
 
+/** A run may have several lines; the last one written is current. */
+export function latestPerRun(lines: LedgerLine[]): LedgerLine[] {
+  return [...new Map(lines.map((line) => [line.run_id, line])).values()];
+}
+
 /** PLAN.md §8.3 default avoided-cost model. */
 export function estimateAvoidedTokens(workerInput: number, workerOutput: number): number {
   return Math.max(0, Math.round(workerInput * 0.6 + workerOutput));
 }
 
+async function writeLine(line: LedgerLine): Promise<void> {
+  const target = ledgerPath();
+  await mkdir(path.dirname(target), { recursive: true });
+  await appendFile(target, `${JSON.stringify(line)}\n`, "utf8");
+}
+
 export interface LedgerContext {
   repo: string;
   class: TaskClass;
-  /** Phase 3 fills these from the orchestrator session JSONL. */
+  /** Measured from the orchestrator session JSONL after `bullpen mark`. */
   briefTokens?: number;
   reviewTokens?: number;
   /** Defaults to session-jsonl when either token count is supplied. */
@@ -83,10 +94,9 @@ export interface LedgerContext {
 }
 
 /**
- * Appends a worker-side ledger line. The delegate path has no orchestrator
- * session file yet, so it writes zero orchestrator tokens and marks the line
- * as an estimate. Callers that already measured a Claude session can pass
- * brief/review token counts and get a `session-jsonl` line.
+ * Appends a run's ledger line. Without measured orchestrator tokens it records
+ * zeros and marks the line as an estimate; callers that measured a Claude
+ * session pass brief/review counts and get a `session-jsonl` line.
  */
 export async function appendLedger(report: Report, context: LedgerContext): Promise<LedgerLine> {
   const briefTokens = context.briefTokens ?? 0;
@@ -112,8 +122,30 @@ export async function appendLedger(report: Report, context: LedgerContext): Prom
     measurement,
   });
 
-  const target = ledgerPath();
-  await mkdir(path.dirname(target), { recursive: true });
-  await appendFile(target, `${JSON.stringify(line)}\n`, "utf8");
+  await writeLine(line);
+  return line;
+}
+
+/**
+ * Appends a newer copy of a run's line with its measured review tokens. The
+ * original `ts` is kept so report windows do not shift. Returns nothing for a
+ * run the ledger does not have.
+ */
+export async function appendReview(
+  runId: string,
+  reviewTokens: number,
+): Promise<LedgerLine | undefined> {
+  const current = latestPerRun(await readLedger()).find((line) => line.run_id === runId);
+  if (!current) return undefined;
+
+  const { brief } = current.orchestrator_tokens_spent;
+  const line: LedgerLine = LedgerLineSchema.parse({
+    ...current,
+    orchestrator_tokens_spent: { brief, review: reviewTokens },
+    net_saved_est: current.est_orchestrator_tokens_avoided - brief - reviewTokens,
+    measurement: "session-jsonl",
+  });
+
+  await writeLine(line);
   return line;
 }

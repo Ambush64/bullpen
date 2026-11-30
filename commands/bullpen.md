@@ -10,11 +10,13 @@ Handle `$ARGUMENTS`:
   the estimated savings. Mention that avoided/net-saved numbers are estimates.
 - If it is empty, run `bullpen mode status`.
 - Otherwise, use the Bullpen skill (`skills/bullpen/SKILL.md`):
-  1. Write a self-contained `brief.md` with `files`, `verify`, `timeout_sec`,
+  1. Run `bullpen mark` so brief and review tokens are measured.
+  2. Write a self-contained `brief.md` with `files`, `verify`, `timeout_sec`,
      `privacy` and `max_cost_usd`.
-  2. Run `bullpen delegate --brief brief.md` (the router picks a backend).
-  3. Read only `.bullpen/runs/<run-id>/report.json`.
-  4. Land only a `success` run with `bullpen land <run-id>`; otherwise inspect,
-     refine the brief once, or discard it.
+  3. Run `bullpen delegate --brief brief.md` (the router picks a backend).
+  4. Read only `.bullpen/runs/<run-id>/report.json`.
+  5. Land only a `success` run with `bullpen land <run-id>`; otherwise inspect,
+     discard it, then mark again and retry once with a refined brief. Always
+     land or discard before the next `mark`.
 
 Do not include secrets, API keys, tokens or `.env` contents in a brief.

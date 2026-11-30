@@ -2,16 +2,15 @@
 
 Last updated: 2026-11-30
 Branch: `phase3`
-Status: **Phase 3 implementation complete; automatic capture remains open.**
+Status: **Phase 3 implementation complete; real Codex/plugin validation
+remains open.**
 The Claude session JSONL parser, `bullpen report`, `bullpen init` for
-Claude/Codex/OpenCode, the Claude plugin manifests, and an optional `claude`
-worker backend are in place. `npm run build`, `npm run lint`,
-`npm run typecheck` and `npm test` pass (20 test files, 112 tests). A manual
-smoke test installed the Claude files into a temp repo, ran `report --json`,
-and `npm pack --dry-run` confirmed `.claude-plugin/` is in the package.
-Automatic capture of brief/review tokens from a live orchestrator session
-remains the main open item (the ledger API already accepts both fields and
-labels estimates).
+Claude/Codex/OpenCode, the Claude plugin manifests, an optional `claude`
+worker backend and brief/review token capture (`bullpen mark`) are in place.
+`npm run build`, `npm run lint`, `npm run typecheck` and `npm test` pass
+(23 test files, 153 tests). An earlier manual smoke test installed the Claude
+files into a temp repo, ran `report --json`, and `npm pack --dry-run` confirmed
+`.claude-plugin/` is in the package.
 
 Phase 3 commits on this branch:
 
@@ -48,17 +47,18 @@ how to continue without re-discovering the environment.
 - [x] Phase 3 code: Claude session JSONL parser, ledger reader, `bullpen report`
   (table/JSON), `bullpen init` for Claude/Codex/OpenCode, Claude plugin
   manifests, plugin hook wiring, and an optional `claude` worker backend.
-- [x] Build, lint, typecheck and the full automated test suite pass (20 files,
-  112 tests); manual CLI smoke tests passed for doctor, parallel delegate,
+- [x] Build, lint, typecheck and the full automated test suite pass (23 files,
+  153 tests); manual CLI smoke tests passed for doctor, parallel delegate,
   land/discard/status, report, init, and `npm pack --dry-run`.
+- [x] Brief/review token capture from a live Claude Code session
+  (`bullpen mark`; design in `docs/superpowers/specs/`). Also fixed the session
+  parser counting each message once per content line.
 - [x] Handoff docs: this roadmap, README, SKILL and backend findings.
 
 **Left (in order)**
 
-- [ ] Wire automatic brief/review token capture into a real orchestrator
-  session (snapshot or hook); the parser and ledger fields are ready, but the
-  CLI does not yet map a live Claude session file to `briefTokens` /
-  `reviewTokens`.
+- [ ] Decide whether the avoided-token estimate should stop counting failed and
+  discarded runs (it currently overstates savings).
 - [ ] Verify the unverified backend output/token shapes with one real call per
   backend; tighten parsers and findings.
 - [ ] Verify `agy` (no public CLI found), `local` (needs Ollama) and
@@ -99,6 +99,7 @@ Core invariants:
 ## 2. Current commands
 
 ```bash
+bullpen mark [--session <jsonl>]
 bullpen delegate --brief brief.md
 bullpen delegate --brief brief.md --backend kilo
 bullpen delegate --brief a.md --brief b.md --brief c.md --parallel 3
@@ -111,6 +112,9 @@ bullpen status [--json] [--repo <dir>]
 bullpen land <run-id> [--repo <dir>]
 bullpen discard <run-id> [--repo <dir>]
 ```
+
+`delegate`, `land` and `discard` also accept `--session <jsonl>` for token
+capture.
 
 `init` copies the skill and slash command into repo-local Claude/Codex/OpenCode
 folders and adds one marked `AGENTS.md` block for Codex/OpenCode. It never edits
@@ -137,6 +141,7 @@ standard `skills/` and `commands/` layout and set `defaultEnabled: false`.
 | `src/commands/init.ts` | repo-local Claude/Codex/OpenCode skill installers |
 | `src/commands/backends.ts` | backend table |
 | `src/commands/status.ts`, `land.ts`, `discard.ts` | run lifecycle |
+| `src/commands/mark.ts` | start measuring a brief |
 | `src/core/router.ts` | chains, privacy/cost filters, cooldown/unhealthy skip, 3-hop limit |
 | `src/core/state.ts` | `~/.bullpen/state.json` (cooldowns, unhealthy marks) |
 | `src/core/lock.ts` | cross-process `O_EXCL` locks |
@@ -150,6 +155,8 @@ standard `skills/` and `commands/` layout and set `defaultEnabled: false`.
 | `src/core/report.ts` | report schema, summary trimming, report IO |
 | `src/core/ledger.ts` | `~/.bullpen/ledger.jsonl` schema, append and read |
 | `src/core/measure/claude-session.ts` | tolerant Claude session JSONL usage parser |
+| `src/core/measure/session-file.ts` | locate the current session file |
+| `src/core/measure/capture.ts` | per-session counted state; brief and review charging |
 | `src/core/brief.ts` | brief schema, parsing, secret linting |
 | `backends/*.yaml` | declarative backend definitions (including optional `claude`) |
 | `skills/bullpen/` | SKILL.md and brief template |
@@ -174,13 +181,12 @@ standard `skills/` and `commands/` layout and set `defaultEnabled: false`.
   Phase 2 adds an optional `auth_check` field (safe non-billable probe) and
   synthesizes `acp:<agent>` without a YAML file.
 - **Ledger** (`PLAN.md` §4.4): one JSON object per line in
-  `~/.bullpen/ledger.jsonl`. `appendLedger` accepts `briefTokens`/`reviewTokens`
-  and switches `measurement` to `session-jsonl` when either is supplied; the
-  delegate path still writes zero orchestrator tokens and `estimate` until the
-  live-session wiring lands.
+  `~/.bullpen/ledger.jsonl`. `delegate` writes `session-jsonl` lines with brief
+  tokens after `bullpen mark`, else `estimate`. `land`/`discard` append a newer
+  line with review tokens; readers keep the last line per `run_id`.
 
 State lives in `~/.bullpen/state.json`; doctor cache in `~/.bullpen/doctor.json`;
-locks in `~/.bullpen/locks/`. `BULLPEN_HOME` overrides all of them (tests use a
+per-session counts in `~/.bullpen/sessions/`; locks in `~/.bullpen/locks/`. `BULLPEN_HOME` overrides all of them (tests use a
 temp dir).
 
 ## 5. Phase status
@@ -218,7 +224,7 @@ temp dir).
 - [x] Exit tests: fake 429 falls through to the next backend; 3 parallel
   briefs create 3 worktrees.
 
-### Phase 3 - measurement and portability (implemented; automatic capture open)
+### Phase 3 - measurement and portability (implemented; Codex check open)
 
 - [x] Claude session JSONL parser + orchestrator-side ledger fields
   (`src/core/measure/claude-session.ts`, `appendLedger` accepts token counts).
@@ -233,7 +239,8 @@ temp dir).
   documented flags, explicit pin only; not installed/verified locally).
 - [ ] Codex-as-orchestrator path exercised end-to-end with a real Codex session
   (init and AGENTS.md are tested; no real model call was made).
-- [ ] Automatic brief/review token capture from a live orchestrator session.
+- [x] Brief/review token capture from a live Claude Code session
+  (`bullpen mark`).
 
 Exit: `bullpen report` shows real orchestrator token deltas, and the skill works
 from Codex.
@@ -353,10 +360,11 @@ For the Phase 2 exit behavior, tests cover:
    hide the worker result; it is swallowed after the attempt.
 10. **Parallel fan-out shares one `--backend`:** per-brief backend overrides are
     not exposed in the CLI yet. The API can be extended later.
-11. **Automatic orchestrator measurement is not wired:** the Claude JSONL
-    parser and ledger fields are ready, but `delegate` still writes zeros and
-    labels the line `estimate`. A hook or explicit session-snapshot command
-    must supply `briefTokens`/`reviewTokens`.
+11. **Token capture limits:** Claude Code only; all usage from `mark` to
+    `delegate` and from the end of `delegate` to `land`/`discard` is counted;
+    land or discard before the next `mark` or the review goes uncounted; a
+    rejected brief's share of a batch is not recorded; subagent transcripts are
+    not read; session detection is checked only in the Claude desktop app.
 12. **Plugin manifests are not validated by the real CLI:** `claude` is not
     installed here, so `claude plugin validate` was not run. The manifest uses
     the documented standard layout and is covered by JSON/path tests.
@@ -378,10 +386,8 @@ For the Phase 2 exit behavior, tests cover:
 
 ## 10. Good first next tasks (Phase 3 follow-up)
 
-1. Wire a live Claude session file into `appendLedger`: add an explicit
-   `--session <jsonl>` option (or a hook) that snapshots usage before/after the
-   brief and review, and pass `briefTokens`/`reviewTokens` so the ledger stops
-   being `estimate`. Keep `--parallel > 1` from double-counting a shared file.
+1. Check `bullpen mark` session detection in terminal Claude Code, and decide
+   how failed and discarded runs count toward avoided tokens.
 2. Run `claude plugin validate .` on a machine with Claude Code installed and
    fix any warnings; then verify `npx skills add` against the repo.
 3. Add a real Codex-as-orchestrator smoke test: `bullpen init --codex`, write a
@@ -410,5 +416,8 @@ For the Phase 2 exit behavior, tests cover:
   Claude/Codex/OpenCode, Claude plugin manifests and plugin hook wiring, and an
   optional documented `claude` backend. Added tests for parser, report, init,
   plugin manifests and measured ledger lines.
-- **Next:** automatic brief/review capture from a live orchestrator session,
-  then real Codex/plugin validation and the remaining unverified backend shapes.
+- **2026-11-30 - token capture:** `bullpen mark`, per-session counting,
+  review ledger lines, and a parser fix (usage was counted once per content
+  line, about 2.8x too high on a real session). 153 tests pass.
+- **Next:** real Codex/plugin validation and the remaining unverified backend
+  shapes.

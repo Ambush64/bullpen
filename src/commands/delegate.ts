@@ -11,6 +11,7 @@ import {
 import type { ProcessResult } from "../core/runner.js";
 import { trimSummary, writeReport, type Report, type ReportStatus } from "../core/report.js";
 import { appendLedger } from "../core/ledger.js";
+import { claimBrief } from "../core/measure/capture.js";
 import { runNative } from "../core/transports/native.js";
 import { runAcp } from "../core/transports/acp.js";
 import { runVerify, type VerifyResult } from "../core/verify.js";
@@ -33,6 +34,8 @@ export interface DelegateOptions {
   backend?: string;
   repo?: string;
   model?: string;
+  /** Claude session JSONL used for token capture; see `bullpen mark`. */
+  session?: string;
 }
 
 export interface DelegateResult {
@@ -46,6 +49,7 @@ export interface DelegateManyOptions {
   repo?: string;
   model?: string;
   parallel?: number;
+  session?: string;
 }
 
 export interface DelegateManyResult {
@@ -248,10 +252,15 @@ async function writeRunReport(
   repoRoot: string,
   report: Report,
   taskClass: ParsedBrief["brief"]["class"],
+  briefTokens: number | undefined,
 ): Promise<string> {
   const reportPath = await writeReport(repoRoot, report);
   try {
-    await appendLedger(report, { repo: repoRoot, class: taskClass });
+    await appendLedger(report, {
+      repo: repoRoot,
+      class: taskClass,
+      ...(briefTokens !== undefined ? { briefTokens } : {}),
+    });
   } catch (error) {
     console.error(`bullpen: warning: could not append ledger: ${(error as Error).message}`);
   }
@@ -261,6 +270,7 @@ async function writeRunReport(
 async function delegateOne(
   options: DelegateOptions,
   repoRoot: string,
+  briefTokens?: number,
 ): Promise<DelegateResult> {
   const started = Date.now();
   const parsed = await parseBriefFile(options.brief);
@@ -307,7 +317,7 @@ async function delegateOne(
       worktree: "",
       branch: "",
     };
-    const reportPath = await writeRunReport(repoRoot, report, parsed.brief.class);
+    const reportPath = await writeRunReport(repoRoot, report, parsed.brief.class, briefTokens);
     return { report, reportPath };
   }
 
@@ -470,13 +480,21 @@ async function delegateOne(
     branch: workspace.branch,
   };
 
-  const reportPath = await writeRunReport(repoRoot, report, parsed.brief.class);
+  const reportPath = await writeRunReport(repoRoot, report, parsed.brief.class, briefTokens);
   return { report, reportPath };
 }
 
 export async function delegate(options: DelegateOptions): Promise<DelegateResult> {
   const repoRoot = await resolveRepoRoot(options.repo ?? process.cwd());
-  return delegateOne(options, repoRoot);
+  const claim = await claimBrief(options.session, 1);
+  const runIds: string[] = [];
+  try {
+    const result = await delegateOne(options, repoRoot, claim?.shares[0]);
+    runIds.push(result.report.run_id);
+    return result;
+  } finally {
+    await claim?.finish(runIds);
+  }
 }
 
 /**
@@ -499,6 +517,7 @@ export async function delegateMany(
   );
   const results: DelegateManyResult[] = new Array(options.briefs.length);
   let next = 0;
+  const claim = await claimBrief(options.session, options.briefs.length);
 
   const worker = async (): Promise<void> => {
     for (;;) {
@@ -516,7 +535,7 @@ export async function delegateMany(
           ...(options.repo !== undefined ? { repo: options.repo } : {}),
           ...(options.model !== undefined ? { model: options.model } : {}),
         };
-        const result = await delegateOne(single, repoRoot);
+        const result = await delegateOne(single, repoRoot, claim?.shares[index]);
         results[index] = { brief, report: result.report, reportPath: result.reportPath };
       } catch (error) {
         results[index] = {
@@ -530,6 +549,7 @@ export async function delegateMany(
   await Promise.all(
     Array.from({ length: Math.min(parallel, options.briefs.length) }, () => worker()),
   );
+  await claim?.finish(results.flatMap((result) => result.report?.run_id ?? []));
   return results;
 }
 

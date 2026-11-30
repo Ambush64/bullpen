@@ -1,6 +1,6 @@
 # Bullpen
 
-**Status: prealpha (Phase 3 code complete; automatic orchestrator measurement
+**Status: prealpha (Phase 3 code complete; real Codex and plugin validation
 still open).** Interfaces may change.
 
 Bullpen is an Agent Skill plus a CLI. It lets an expensive orchestrator agent
@@ -17,19 +17,18 @@ three-hop fallback), `bullpen doctor`, `--parallel`, an ACP transport through
 Phase 3 adds a tolerant Claude session JSONL usage parser, `bullpen report`
 (table/JSON, `--since`, `--repo`), repo-local `bullpen init` installers for
 Claude/Codex/OpenCode, Claude plugin manifests, and an optional `claude` worker
-backend for non-Claude orchestrators. The parser and ledger fields are ready;
-wiring a live session file into `delegate` is the remaining measurement task.
+backend for non-Claude orchestrators. `bullpen mark` measures the brief and
+review tokens of a live Claude Code session.
 
 ## Status and roadmap
 
 **Done:** Phase 0 backend verification, Phase 1 MVP, Phase 2 router/fallback/
 doctor/parallel/ACP/mode, and Phase 3 code: session parser, report, repo-local
-init, plugin manifests and an optional `claude` backend. Build, lint, typecheck
-and 112 tests pass.
+init, plugin manifests, an optional `claude` backend and brief/review token
+capture. Build, lint, typecheck and 153 tests pass.
 
-**Next:** automatic brief/review token capture from a live orchestrator session,
-then real Codex/plugin validation and output-shape checks for the unverified
-backends.
+**Next:** real Codex/plugin validation and output-shape checks for the
+unverified backends.
 
 See [`ROADMAP.md`](ROADMAP.md) for the detailed what-is-done / what-is-left
 handoff, backend matrix, known deviations and agent quick-start.
@@ -54,6 +53,7 @@ bullpen doctor                 # detect, auth smoke test, cooldown state (10 min
 bullpen doctor --quiet         # one line, or only problems
 bullpen backends
 
+bullpen mark                   # before writing a brief: measure its tokens
 bullpen delegate --brief brief.md                 # auto router
 bullpen delegate --brief brief.md --backend kilo  # pin one backend
 bullpen delegate --brief a.md --brief b.md --brief c.md --parallel 3
@@ -80,10 +80,28 @@ hook is copied as a file and the note explains how to wire it. The repo is also
 a Claude plugin/marketplace (`.claude-plugin/` and `hooks/hooks.json`) using the
 standard `skills/` and `commands/` layout.
 
-`bullpen report` labels every avoided/net-saved number as an estimate. Real
-orchestrator `brief`/`review` token capture is supported by the ledger API, but
-the delegate path still writes `estimate` until a live session snapshot is
-wired in.
+## Measuring orchestrator tokens
+
+`bullpen report` labels every avoided/net-saved number as an estimate. The
+`brief` and `review` costs can be measured from a Claude Code session:
+
+1. `bullpen mark` before writing the brief.
+2. `bullpen delegate` charges the session usage since the mark to `brief`.
+3. `bullpen land` or `discard` charges the usage since then to `review` and
+   appends a newer ledger line for the run.
+
+The count is `input + output + cache_creation + cache_read / 10`. The session is
+found from `CLAUDE_CODE_SESSION_ID`; otherwise pass `--session <jsonl>` to all
+four commands. Without a mark, or from Codex and OpenCode, a run stays
+`estimate`.
+
+Limits: all session usage from `mark` to `delegate`, and from the end of
+`delegate` to `land`/`discard`, is counted, including unrelated work; land or
+discard a run before the next `mark` or its review goes uncounted; a rejected
+brief's share of a parallel batch is not recorded; subagent usage is not read; a run never landed or discarded keeps `review: 0`. Session
+detection has been checked only in the Claude desktop app.
+
+## Briefs
 
 Write a brief with `skills/bullpen/references/brief-template.md`. It must list
 the files the worker may touch and a `verify` command. Worker edits happen only

@@ -5,6 +5,7 @@ import {
   parseClaudeSessionJsonl,
   readClaudeSessionUsage,
   usageDelta,
+  weightedTokens,
   type ClaudeUsage,
 } from "../../src/core/measure/claude-session.js";
 import { makeTempDir, removeTempDir } from "../helpers/repo.js";
@@ -64,6 +65,54 @@ describe("Claude session measurement", () => {
       total: 0,
       blocks: 0,
     });
+  });
+
+  it("counts one API message once when it spans several lines", () => {
+    // Claude Code writes one line per content block and repeats the usage on each.
+    const line = (id: string, output: number) =>
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          id,
+          usage: { input_tokens: 2, output_tokens: output, cache_read_input_tokens: 100 },
+        },
+      });
+
+    const usage = parseClaudeSessionJsonl(
+      [line("msg_a", 30), line("msg_a", 30), line("msg_b", 7)].join("\n"),
+    );
+
+    expect(usage).toEqual({
+      input: 4,
+      output: 37,
+      cache_read: 200,
+      cache_creation: 0,
+      total: 241,
+      blocks: 2,
+    });
+  });
+
+  it("uses the last usage written for a message", () => {
+    const line = (output: number) =>
+      JSON.stringify({ message: { id: "msg_a", usage: { output_tokens: output } } });
+
+    const usage = parseClaudeSessionJsonl([line(1), line(250)].join("\n"));
+
+    expect(usage.output).toBe(250);
+    expect(usage.blocks).toBe(1);
+  });
+
+  it("counts cache reads at one tenth", () => {
+    const usage: ClaudeUsage = {
+      input: 10,
+      output: 20,
+      cache_creation: 30,
+      cache_read: 1005,
+      total: 1065,
+      blocks: 1,
+    };
+
+    expect(weightedTokens(usage)).toBe(161);
   });
 
   it("reads a session file", async () => {

@@ -12,6 +12,7 @@ import {
 import { discard } from "./commands/discard.js";
 import { doctor, formatDoctorQuiet, formatDoctorTable } from "./commands/doctor.js";
 import { land } from "./commands/land.js";
+import { mark } from "./commands/mark.js";
 import { formatInit, init, type InitTarget } from "./commands/init.js";
 import { formatMode, getMode, setMode, type ModeValue } from "./commands/mode.js";
 import { formatReportTable, report } from "./commands/report.js";
@@ -41,6 +42,8 @@ function collect(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
 
+const SESSION_HELP = "Claude session file for token capture (default: current session)";
+
 function printDelegateResults(results: DelegateManyResult[]): void {
   for (const result of results) {
     if (result.error !== undefined) {
@@ -65,6 +68,16 @@ program
   .version(version());
 
 program
+  .command("mark")
+  .description("start counting this session's tokens for the brief you are about to write")
+  .option("--session <jsonl>", SESSION_HELP)
+  .action((options: { session?: string }) =>
+    guard(async () => {
+      console.log(await mark(options));
+    }),
+  );
+
+program
   .command("delegate")
   .description("run one or more briefs on a backend inside a new git worktree")
   .option(
@@ -77,6 +90,7 @@ program
   .option("--model <model>", "override the backend's default model")
   .option("--repo <dir>", "repository root (default: current directory)")
   .option("--parallel <n>", `run up to N briefs concurrently (max ${MAX_PARALLEL})`, "1")
+  .option("--session <jsonl>", SESSION_HELP)
   .action(
     (options: {
       brief: string[];
@@ -84,6 +98,7 @@ program
       model?: string;
       repo?: string;
       parallel: string;
+      session?: string;
     }) =>
       guard(async () => {
         if (options.brief.length === 0) {
@@ -103,6 +118,7 @@ program
           backend: options.backend,
           ...(options.model !== undefined ? { model: options.model } : {}),
           ...(options.repo !== undefined ? { repo: options.repo } : {}),
+          ...(options.session !== undefined ? { session: options.session } : {}),
           parallel,
         });
         printDelegateResults(results);
@@ -202,9 +218,10 @@ program
   .command("land <runId>")
   .description("merge a successful run's branch into the current branch and remove its worktree")
   .option("--repo <dir>", "repository root (default: current directory)")
-  .action((runId: string, options: { repo?: string }) =>
+  .option("--session <jsonl>", SESSION_HELP)
+  .action((runId: string, options: { repo?: string; session?: string }) =>
     guard(async () => {
-      const result = await land(runId, options.repo !== undefined ? { repo: options.repo } : {});
+      const result = await land(runId, options);
       console.log(
         result.alreadyLanded
           ? `run ${runId} is already landed`
@@ -217,9 +234,10 @@ program
   .command("discard <runId>")
   .description("remove a run's worktree and branch")
   .option("--repo <dir>", "repository root (default: current directory)")
-  .action((runId: string, options: { repo?: string }) =>
+  .option("--session <jsonl>", SESSION_HELP)
+  .action((runId: string, options: { repo?: string; session?: string }) =>
     guard(async () => {
-      await discard(runId, options.repo !== undefined ? { repo: options.repo } : {});
+      await discard(runId, options);
       console.log(`discarded run ${runId}`);
     }),
   );

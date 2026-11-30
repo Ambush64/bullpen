@@ -152,6 +152,22 @@ describe("buildReport", () => {
     expect(table).toContain("Avoided and net-saved are estimates");
   });
 
+  it("counts a run once, using its latest line", () => {
+    const reviewed = line({
+      ...A,
+      orchestrator_tokens_spent: { brief: 100, review: 40 },
+      net_saved_est: 560,
+      measurement: "session-jsonl",
+    });
+
+    const summary = buildReport([A, reviewed], { since: "all", now: NOW });
+
+    expect(summary.runs).toBe(1);
+    expect(summary.orchestrator_tokens).toBe(140);
+    expect(summary.net_saved_est).toBe(560);
+    expect(summary.measurement).toBe("session-jsonl");
+  });
+
   it("renders an empty window", () => {
     expect(
       formatReportTable(buildReport([], { since: "7d", now: NOW })),

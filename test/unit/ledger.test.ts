@@ -1,6 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { appendLedger, estimateAvoidedTokens, ledgerPath } from "../../src/core/ledger.js";
+import {
+  appendLedger,
+  appendReview,
+  estimateAvoidedTokens,
+  latestPerRun,
+  ledgerPath,
+  readLedger,
+} from "../../src/core/ledger.js";
 import { makeReport } from "../helpers/fixtures.js";
 import { makeTempDir, removeTempDir } from "../helpers/repo.js";
 
@@ -66,6 +73,28 @@ describe("ledger", () => {
 
     const raw = await readFile(ledgerPath(), "utf8");
     expect(raw.trim().split(/\r?\n/)).toHaveLength(2);
+  });
+
+  it("adds review tokens as a newer line for the same run", async () => {
+    await appendLedger(makeReport(), {
+      repo: "/tmp/repo",
+      class: "tests",
+      briefTokens: 200,
+      now: new Date("2026-01-01T00:00:00.000Z"),
+    });
+
+    const updated = await appendReview("2026-01-01T00-00-00Z-abcd", 300);
+
+    expect(updated?.orchestrator_tokens_spent).toEqual({ brief: 200, review: 300 });
+    expect(updated?.net_saved_est).toBe(200);
+    expect(updated?.ts).toBe("2026-01-01T00:00:00.000Z");
+    expect(await readLedger()).toHaveLength(2);
+    expect(latestPerRun(await readLedger())).toEqual([updated]);
+  });
+
+  it("adds no review line for an unknown run", async () => {
+    expect(await appendReview("unknown", 1)).toBeUndefined();
+    expect(await readLedger()).toEqual([]);
   });
 
   it("uses the avoided-cost model from PLAN.md §8.3", () => {
