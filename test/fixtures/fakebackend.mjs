@@ -3,8 +3,9 @@
 // Select a behavior with FAKE_BEHAVIOR=success|429|crash|hang|badedit.
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 
-const behavior = process.env.FAKE_BEHAVIOR ?? "success";
-const target = process.env.FAKE_TARGET ?? "target.txt";
+// argv[3]/argv[4] let tests create per-backend behaviors without sharing env.
+const behavior = process.argv[3] ?? process.env.FAKE_BEHAVIOR ?? "success";
+const target = process.argv[4] ?? process.env.FAKE_TARGET ?? "target.txt";
 const prompt = process.argv[2] ?? "";
 
 function emit(payload) {

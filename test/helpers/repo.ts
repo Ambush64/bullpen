@@ -45,6 +45,8 @@ export interface BriefOverrides {
   files?: string[];
   verify?: string;
   timeout_sec?: number;
+  privacy?: "normal" | "private";
+  max_cost_usd?: number;
   body?: string;
 }
 
@@ -57,8 +59,8 @@ export function briefContent(overrides: BriefOverrides = {}): string {
     `files: [${files.join(", ")}]`,
     `verify: ${overrides.verify === "" ? '""' : (overrides.verify ?? "node verify.mjs")}`,
     `timeout_sec: ${overrides.timeout_sec ?? 30}`,
-    "privacy: normal",
-    "max_cost_usd: 0",
+    `privacy: ${overrides.privacy ?? "normal"}`,
+    `max_cost_usd: ${overrides.max_cost_usd ?? 0}`,
     "---",
     overrides.body ??
       [
