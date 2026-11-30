@@ -12,6 +12,8 @@
     "dist",
     "backends",
     "skills",
+    "hooks",
+    "commands",
     "README.md",
     "LICENSE"
   ],
