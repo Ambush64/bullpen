@@ -117,6 +117,15 @@ export async function stageChanges(workspace: Workspace): Promise<StagedChanges>
   return { files, diffstat };
 }
 
+/**
+ * Discards a failed attempt's edits before the router tries the next backend.
+ * Only commits made by bullpen survive; a failed attempt has none.
+ */
+export async function resetWorkspace(workspace: Workspace): Promise<void> {
+  await git(["reset", "--hard", "HEAD"], workspace.worktree);
+  await git(["clean", "-fd"], workspace.worktree);
+}
+
 export async function commitChanges(workspace: Workspace, message: string): Promise<boolean> {
   const staged = await git(["diff", "--cached", "--name-only"], workspace.worktree);
   if (staged.trim() === "") {
