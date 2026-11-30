@@ -1,6 +1,6 @@
 export default [
   {
-    ignores: ["dist/**", "node_modules/**", "coverage/**", ".bullpen/**"],
+    ignores: ["dist/**", "node_modules/**", "coverage/**", ".bullpen/**", "evals/dist/**", "evals/results/**"],
   },
   {
     files: ["**/*.js", "**/*.mjs"],

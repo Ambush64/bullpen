@@ -17,6 +17,8 @@ export interface RunProcessOptions {
   stdin?: string;
   shell?: boolean;
   maxOutputBytes?: number;
+  /** Called with the child's pid just before a timed-out child is killed. */
+  onTimeout?: (pid: number) => void;
 }
 
 const SECRET_ENV = /_(KEY|TOKEN|SECRET)$/i;
@@ -152,6 +154,7 @@ export function runProcess(
 
     timeoutTimer = setTimeout(() => {
       timedOut = true;
+      if (child.pid !== undefined) options.onTimeout?.(child.pid);
       killTree(child);
       // Do not hang forever if the kill itself fails.
       killTimer = setTimeout(() => finish(null, "SIGKILL"), 5000);

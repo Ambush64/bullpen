@@ -8,7 +8,7 @@ The Claude session JSONL parser, `bullpen report`, `bullpen init` for
 Claude/Codex/OpenCode, the Claude plugin manifests, an optional `claude`
 worker backend and brief/review token capture (`bullpen mark`) are in place.
 `npm run build`, `npm run lint`, `npm run typecheck` and `npm test` pass
-(24 test files, 162 tests). An earlier manual smoke test installed the Claude
+(31 test files, 250 tests). An earlier manual smoke test installed the Claude
 files into a temp repo, ran `report --json`, and `npm pack --dry-run` confirmed
 `.claude-plugin/` is in the package.
 
@@ -62,7 +62,9 @@ how to continue without re-discovering the environment.
   backend; tighten parsers and findings.
 - [ ] Verify `agy` (no public CLI found), `local` (needs Ollama) and
   `openrouter-free` (needs OpenRouter auth).
-- [ ] Phase 4: fixture repo, paired evals, published savings table.
+- [ ] Phase 4: fixture repo, paired evals, published savings table. The harness
+  (`evals/`) is built and tested with a stand-in; the real pilot and full batch
+  have not been run.
 - [ ] Phase 5: npm/plugin launch and launch docs.
 - [ ] Phase 6: MCP server, ACP agent mode, learned routing, team config.
 
@@ -246,8 +248,9 @@ from Codex.
 
 ### Phase 4 — evals and proof
 
-- [ ] Fixture repo + 10 tasks (3 tests, 2 refactor, 2 bugfix, 1 migration,
-  1 docs, 1 explore).
+- [x] Fixture repo + 10 tasks (3 tests, 2 refactor, 2 bugfix, 1 migration,
+  1 docs, 1 explore), hidden checks and a harness (`npm run eval`, see
+  `evals/README.md`).
 - [ ] Paired runs: Claude-alone vs Bullpen; real tokens, pass rate, wall time.
 - [ ] Calibrate the avoided-cost estimate; tune chains and delegation rules.
 
@@ -419,5 +422,7 @@ For the Phase 2 exit behavior, tests cover:
   line, about 2.8x too high on a real session). 153 tests pass.
 - **2026-11-30 - landed savings:** avoided tokens count only after `land`;
   `report` ignores credit on older failed lines. 162 tests pass.
-- **Next:** real Codex/plugin validation and the remaining unverified backend
+- **2026-11-30 - eval harness:** `evals/` fixture, 10 tasks, headless runner and
+  result table. No real model run yet. 250 tests pass.
+- **Next:** one real eval pilot pair, then real Codex/plugin validation and the remaining unverified backend
   shapes.

@@ -104,6 +104,12 @@ discard a run before the next `mark` or its review goes uncounted; a rejected
 brief's share of a parallel batch is not recorded; subagent usage is not read; a run never landed or discarded keeps `review: 0`. Session
 detection has been checked only in the Claude desktop app.
 
+## Evals
+
+`evals/` runs 10 tasks by Claude alone and through Bullpen and tables the
+measured tokens. It has only been run with a stand-in for Claude, so there are no
+savings results yet. See [evals/README.md](evals/README.md).
+
 ## Briefs
 
 Write a brief with `skills/bullpen/references/brief-template.md`. It must list

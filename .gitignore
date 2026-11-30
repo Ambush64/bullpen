@@ -3,3 +3,5 @@ dist/
 coverage/
 .bullpen/
 *.log
+evals/dist/
+evals/results/
