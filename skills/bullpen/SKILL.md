@@ -55,6 +55,17 @@ the worker's whole session. That is where the token savings come from.
 7. Open the full diff only when `status != success`, `risks` mention something
    important, or the change touches a security-sensitive path.
 
+## Setup
+
+- Run `bullpen init --claude`, `--codex`, or `--opencode` once per repository
+  to copy the skill, slash command (Claude) and a marked `AGENTS.md` block
+  (Codex/OpenCode). Add `--force` to refresh an existing copy.
+- `init` never edits `.claude/settings.json` or global config. The Claude hook
+  is installed as `.claude/hooks/bullpen-user-prompt-submit.sh`; wire it into
+  `UserPromptSubmit` yourself if you want the reminder.
+- `bullpen report [--since 7d] [--json]` summarizes ledger runs, success rate
+  and estimated savings. Treat avoided/net-saved numbers as estimates.
+
 ## Mode
 
 - `bullpen mode on` / `off` writes the global flag (`~/.bullpen/mode`).

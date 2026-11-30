@@ -67,6 +67,7 @@ function agentsBlock(skillPath: string): string {
     "```bash",
     "bullpen doctor --quiet",
     "bullpen delegate --brief brief.md",
+    "bullpen report --since 7d",
     "bullpen land <run-id>   # only after report.status == success",
     "```",
     "",

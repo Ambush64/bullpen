@@ -6,6 +6,8 @@ argument-hint: on|off|status|<task>
 Handle `$ARGUMENTS`:
 
 - If it is `on`, `off`, or `status`, run `bullpen mode $ARGUMENTS` and report the result.
+- If it is `report`, run `bullpen report` and summarize runs, success rate and
+  the estimated savings. Mention that avoided/net-saved numbers are estimates.
 - If it is empty, run `bullpen mode status`.
 - Otherwise, use the Bullpen skill (`skills/bullpen/SKILL.md`):
   1. Write a self-contained `brief.md` with `files`, `verify`, `timeout_sec`,

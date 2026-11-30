@@ -1,6 +1,7 @@
 # Bullpen
 
-**Status: prealpha (Phase 2 complete; Phase 3 next).** Interfaces may change.
+**Status: prealpha (Phase 3 code complete; automatic orchestrator measurement
+still open).** Interfaces may change.
 
 Bullpen is an Agent Skill plus a CLI. It lets an expensive orchestrator agent
 (Claude Code, Codex, OpenCode) hand a bounded coding task to a cheaper or free
@@ -13,15 +14,22 @@ three-hop fallback), `bullpen doctor`, `--parallel`, an ACP transport through
 `acpx`, mode/hook/slash-command plumbing, and new backends: `kimi`, `qwen`,
 `vibe`, `agy` (unverified), `local` and `openrouter-free` (unverified).
 
+Phase 3 adds a tolerant Claude session JSONL usage parser, `bullpen report`
+(table/JSON, `--since`, `--repo`), repo-local `bullpen init` installers for
+Claude/Codex/OpenCode, Claude plugin manifests, and an optional `claude` worker
+backend for non-Claude orchestrators. The parser and ledger fields are ready;
+wiring a live session file into `delegate` is the remaining measurement task.
+
 ## Status and roadmap
 
-**Done:** Phase 0 backend verification, Phase 1 MVP, and Phase 2 router,
-fallback, doctor, parallel briefs, ACP, mode/hook/slash, and six new backend
-definitions. Build, lint, typecheck and 87 tests pass.
+**Done:** Phase 0 backend verification, Phase 1 MVP, Phase 2 router/fallback/
+doctor/parallel/ACP/mode, and Phase 3 code: session parser, report, repo-local
+init, plugin manifests and an optional `claude` backend. Build, lint, typecheck
+and 112 tests pass.
 
-**Next:** Phase 3 measurement and portability (Claude session JSONL, real
-orchestrator ledger fields, `bullpen report`, `init` installers, plugin
-packaging), then real output-shape checks for the unverified backends.
+**Next:** automatic brief/review token capture from a live orchestrator session,
+then real Codex/plugin validation and output-shape checks for the unverified
+backends.
 
 See [`ROADMAP.md`](ROADMAP.md) for the detailed what-is-done / what-is-left
 handoff, backend matrix, known deviations and agent quick-start.
@@ -53,10 +61,29 @@ bullpen status
 bullpen land <run-id>
 bullpen discard <run-id>
 
+bullpen report                 # ledger totals and per-backend success
+bullpen report --since 7d --json
+bullpen report --repo . --since all
+
+bullpen init --claude          # repo-local skill, /bullpen command and hook file
+bullpen init --codex           # .codex skill + marked AGENTS.md block
+bullpen init --opencode        # .opencode skill + marked AGENTS.md block
+bullpen init --claude --force  # refresh copies
+
 bullpen mode on                # global flag
 bullpen mode on --repo         # repo-local override
 bullpen mode status
 ```
+
+`bullpen init` never edits global config or `.claude/settings.json`; the Claude
+hook is copied as a file and the note explains how to wire it. The repo is also
+a Claude plugin/marketplace (`.claude-plugin/` and `hooks/hooks.json`) using the
+standard `skills/` and `commands/` layout.
+
+`bullpen report` labels every avoided/net-saved number as an estimate. Real
+orchestrator `brief`/`review` token capture is supported by the ledger API, but
+the delegate path still writes `estimate` until a live session snapshot is
+wired in.
 
 Write a brief with `skills/bullpen/references/brief-template.md`. It must list
 the files the worker may touch and a `verify` command. Worker edits happen only
