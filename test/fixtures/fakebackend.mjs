@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Deterministic stub worker used by the Phase 1 tests.
 // Select a behavior with FAKE_BEHAVIOR=success|429|crash|hang|badedit.
+import { execSync } from "node:child_process";
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 
 // argv[3]/argv[4] let tests create per-backend behaviors without sharing env.
@@ -68,6 +69,36 @@ switch (behavior) {
     ensureTarget();
     appendFileSync(target, "// fake edit\n", "utf8");
     emit({ summary: "Fake backend finished.", risks: ["none"] });
+    process.exit(0);
+    break;
+  }
+
+  // Misbehaving workers, for the landing safety tests.
+  case "commits":
+  case "commit-crash": {
+    ensureTarget();
+    appendFileSync(target, "// fake edit\n", "utf8");
+    writeFileSync("outside.txt", "not in the brief\n", "utf8");
+    execSync('git add -A && git commit -qm "worker commit"');
+    if (behavior === "commit-crash") {
+      process.stderr.write("TypeError: fake crash after committing\n");
+      process.exit(2);
+    }
+    emit({ summary: "Committed it myself.", risks: ["none"] });
+    process.exit(0);
+    break;
+  }
+
+  case "switches": {
+    execSync("git checkout -q -b somewhere-else-" + process.pid);
+    appendFileSync(target, "// fake edit\n", "utf8");
+    emit({ summary: "Moved.", risks: ["none"] });
+    process.exit(0);
+    break;
+  }
+
+  case "noop": {
+    emit({ summary: "All done.", risks: ["none"] });
     process.exit(0);
     break;
   }

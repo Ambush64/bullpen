@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { git, gitOrNull } from "../util/git.js";
 import { toPosix } from "../util/paths.js";
@@ -80,6 +80,58 @@ export async function resolveRepoRoot(cwd: string): Promise<string> {
   return path.resolve(root);
 }
 
+/** Where a run began, so that all it changed and where it belongs stay known. */
+export interface RunBase {
+  commit: string;
+  /** null when HEAD was detached. */
+  branch: string | null;
+}
+
+function runBasePath(repoRoot: string, runId: string): string {
+  return path.join(repoRoot, ".bullpen", "runs", runId, "base.json");
+}
+
+/** Undefined for runs made before the base was recorded. */
+export async function readRunBase(repoRoot: string, runId: string): Promise<RunBase | undefined> {
+  try {
+    return JSON.parse(await readFile(runBasePath(repoRoot, runId), "utf8")) as RunBase;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+async function currentBranch(cwd: string): Promise<string | null> {
+  return gitOrNull(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd);
+}
+
+async function gitPath(cwd: string, name: string): Promise<string> {
+  return path.resolve(cwd, await git(["rev-parse", "--git-path", name], cwd));
+}
+
+/**
+ * Hides Bullpen's own files from git through the repository's local exclude
+ * file, so no tracked file changes and nothing is committed by accident.
+ */
+export async function excludeBullpenDir(repoRoot: string): Promise<void> {
+  const target = await gitPath(repoRoot, "info/exclude");
+  let current = "";
+  try {
+    current = await readFile(target, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  if (current.split(/\r?\n/).includes(".bullpen/")) return;
+  await mkdir(path.dirname(target), { recursive: true });
+  const separator = current === "" || current.endsWith("\n") ? "" : "\n";
+  await appendFile(target, `${separator}.bullpen/\n`, "utf8");
+}
+
+/** False once a worker has checked out something else in its worktree. */
+export async function onOwnBranch(workspace: Workspace): Promise<boolean> {
+  return (await currentBranch(workspace.worktree)) === workspace.branch;
+}
+
 /** PLAN.md §9: worktrees only, and refuse a repo with no commits. */
 export async function createWorkspace(repoRoot: string, runId: string): Promise<Workspace> {
   const hasCommit = await gitOrNull(["rev-parse", "--verify", "HEAD"], repoRoot);
@@ -92,7 +144,14 @@ export async function createWorkspace(repoRoot: string, runId: string): Promise<
   const workspace = workspaceFor(repoRoot, runId);
   await mkdir(path.dirname(workspace.worktree), { recursive: true });
 
+  const base: RunBase = {
+    commit: hasCommit.trim(),
+    branch: await currentBranch(repoRoot),
+  };
   await git(["worktree", "add", workspace.worktree, "-b", workspace.branch], repoRoot);
+  const target = runBasePath(repoRoot, runId);
+  await mkdir(path.dirname(target), { recursive: true });
+  await writeFile(target, `${JSON.stringify(base)}\n`, "utf8");
   return workspace;
 }
 
@@ -118,19 +177,25 @@ export async function stageChanges(workspace: Workspace): Promise<StagedChanges>
 }
 
 /**
- * Discards a failed attempt's edits before the router tries the next backend.
- * Only commits made by bullpen survive; a failed attempt has none.
+ * Discards a failed attempt's edits, including any commits the worker made,
+ * before the router tries the next backend.
  */
 export async function resetWorkspace(workspace: Workspace): Promise<void> {
-  await git(["reset", "--hard", "HEAD"], workspace.worktree);
+  if (!(await onOwnBranch(workspace))) {
+    await git(["checkout", "-f", workspace.branch], workspace.worktree);
+  }
+  const base = await readRunBase(workspace.repoRoot, workspace.runId);
+  await git(["reset", "--hard", base?.commit ?? "HEAD"], workspace.worktree);
   await git(["clean", "-fd"], workspace.worktree);
 }
 
 /** Everything the run changed, committed or only staged. */
 export async function changesSinceStart(workspace: Workspace): Promise<StagedChanges> {
   await git(["add", "-A"], workspace.worktree);
+  const recorded = await readRunBase(workspace.repoRoot, workspace.runId);
   const tip = (await git(["rev-parse", "HEAD"], workspace.repoRoot)).trim();
-  const base = (await git(["merge-base", tip, "HEAD"], workspace.worktree)).trim();
+  const base =
+    recorded?.commit ?? (await git(["merge-base", tip, "HEAD"], workspace.worktree)).trim();
 
   const files = (await git(["diff", "--cached", "--name-only", base], workspace.worktree))
     .split(/\r?\n/)
@@ -178,7 +243,37 @@ export interface LandResult {
   branch: string;
 }
 
-export async function landRun(repoRoot: string, runId: string): Promise<LandResult> {
+const OPERATIONS: Array<[string, string]> = [
+  ["MERGE_HEAD", "merge"],
+  ["rebase-merge", "rebase"],
+  ["rebase-apply", "rebase"],
+  ["CHERRY_PICK_HEAD", "cherry-pick"],
+  ["REVERT_HEAD", "revert"],
+];
+
+/**
+ * Landing runs a merge, and cleans up a failed one with `merge --abort`, which
+ * would throw away the user's own unfinished work.
+ */
+async function assertNothingInProgress(repoRoot: string): Promise<void> {
+  for (const [marker, name] of OPERATIONS) {
+    if (existsSync(await gitPath(repoRoot, marker))) {
+      throw new WorkspaceError(`cannot land: a ${name} is in progress; finish or abort it first`);
+    }
+  }
+}
+
+export interface LandRunOptions {
+  /** Land on the checked-out branch even if the run started elsewhere. */
+  ontoCurrent?: boolean;
+}
+
+export async function landRun(
+  repoRoot: string,
+  runId: string,
+  options: LandRunOptions = {},
+): Promise<LandResult> {
+  await assertNothingInProgress(repoRoot);
   const workspace = workspaceFor(repoRoot, runId);
   const branchExists = await gitOrNull(
     ["rev-parse", "--verify", `refs/heads/${workspace.branch}`],
@@ -199,6 +294,11 @@ export async function landRun(repoRoot: string, runId: string): Promise<LandResu
     }
   }
 
+  const base = await readRunBase(repoRoot, runId);
+  if (base && branchExists.trim() === base.commit) {
+    throw new WorkspaceError(`run ${runId} changed nothing, so there is nothing to land`);
+  }
+
   const merged = await gitOrNull(
     ["branch", "--merged", "HEAD", "--list", workspace.branch],
     repoRoot,
@@ -209,6 +309,15 @@ export async function landRun(repoRoot: string, runId: string): Promise<LandResu
       await git(["worktree", "remove", workspace.worktree], repoRoot);
     }
     return { merged: false, alreadyLanded: true, branch: workspace.branch };
+  }
+
+  const checkedOut = await currentBranch(repoRoot);
+  if (base?.branch && checkedOut !== base.branch && !options.ontoCurrent) {
+    throw new WorkspaceError(
+      `run ${runId} started on "${base.branch}" but ${
+        checkedOut ? `"${checkedOut}"` : "a detached HEAD"
+      } is checked out; switch back, or pass --onto-current`,
+    );
   }
 
   try {

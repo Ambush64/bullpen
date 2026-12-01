@@ -34,7 +34,9 @@ import {
   resolveRepoRoot,
   restoreWorkspace,
   snapshotWorkspace,
-  stageChanges,
+  changesSinceStart,
+  excludeBullpenDir,
+  onOwnBranch,
   worktreeRelative,
   type Workspace,
 } from "../core/workspace.js";
@@ -50,6 +52,8 @@ export interface DelegateOptions {
   session?: string;
   /** true gives a test task a second pass that adds missing tests. */
   review?: boolean;
+  /** Treats the brief as private whatever it says. */
+  private?: boolean;
 }
 
 export interface DelegateResult {
@@ -65,6 +69,7 @@ export interface DelegateManyOptions {
   parallel?: number;
   session?: string;
   review?: boolean;
+  private?: boolean;
 }
 
 export interface DelegateManyResult {
@@ -371,8 +376,11 @@ async function delegateOne(
   briefTokens?: number,
 ): Promise<DelegateResult> {
   const started = Date.now();
-  const parsed =
+  const read =
     typeof options.brief === "string" ? await parseBriefFile(options.brief) : options.brief;
+  const parsed: ParsedBrief = options.private
+    ? { ...read, brief: { ...read.brief, privacy: "private" } }
+    : read;
 
   const issues = lintBrief(parsed);
   if (issues.length > 0) {
@@ -388,6 +396,20 @@ async function delegateOne(
     },
     { backend: requested },
   );
+
+  const { model } = options;
+  if (parsed.brief.privacy === "private" && model !== undefined) {
+    // A backend's training policy only vouches for the models it lists.
+    const other = plan.candidates.find(
+      ({ models }) => ![models.default, ...models.alternatives].includes(model),
+    );
+    if (other) {
+      throw new Error(
+        `--model ${model} cannot be used for a private task: ${other.id} does not list it`,
+      );
+    }
+  }
+  await excludeBullpenDir(repoRoot);
 
   const runId = makeRunId();
   const attempts: AttemptRecord[] = plan.skipped.map((entry) => ({
@@ -466,7 +488,9 @@ async function delegateOne(
 
       if (outcome.kind === "success") {
         status = "success";
-        const changed = (await stageChanges(workspace)).files.length > 0;
+        const changed =
+          (await onOwnBranch(workspace)) &&
+          (await changesSinceStart(workspace)).files.length > 0;
         if (parsed.brief.class === "tests" && options.review === true && changed) {
           review = await runFollowUp(
             backend,
@@ -538,7 +562,18 @@ async function delegateOne(
     status = ran ? "worker_error" : "no_backend";
   }
 
-  const staged = await stageChanges(workspace);
+  const strayed = !(await onOwnBranch(workspace));
+  const staged = strayed ? { files: [], diffstat: "" } : await changesSinceStart(workspace);
+  // A review may rightly change nothing; any other task has then done nothing.
+  const idle =
+    status === "success" && staged.files.length === 0 && parsed.brief.class !== "review";
+  let rejected: string | undefined;
+  if (strayed || idle) {
+    status = "worker_error";
+    rejected = strayed
+      ? `Worker ${lastBackend?.id ?? ""} moved the worktree off its branch; its work was not accepted.`
+      : `Worker ${lastBackend?.id ?? ""} changed nothing.`;
+  }
 
   if (status === "success" && staged.files.length > 0) {
     try {
@@ -559,6 +594,7 @@ async function delegateOne(
     collectSummary(lastOutcome?.events ?? []) ?? collectText(lastOutcome?.events ?? []),
   );
   const summary =
+    rejected ||
     workerSummary ||
     (status === "success"
       ? "Worker produced no summary."
@@ -653,6 +689,7 @@ export async function delegateMany(
           ...(options.repo !== undefined ? { repo: options.repo } : {}),
           ...(options.model !== undefined ? { model: options.model } : {}),
           ...(options.review !== undefined ? { review: options.review } : {}),
+          ...(options.private ? { private: true } : {}),
         };
         const result = await delegateOne(single, repoRoot, claim?.shares[index]);
         results[index] = { brief: label, report: result.report, reportPath: result.reportPath };

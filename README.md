@@ -25,7 +25,7 @@ review tokens of a live Claude Code session.
 **Done:** Phase 0 backend verification, Phase 1 MVP, Phase 2 router/fallback/
 doctor/parallel/ACP/mode, and Phase 3 code: session parser, report, repo-local
 init, plugin manifests, an optional `claude` backend and brief/review token
-capture. Build, lint, typecheck and 162 tests pass.
+capture. Build, lint, typecheck and tests pass.
 
 **Next:** real Codex/plugin validation and output-shape checks for the
 unverified backends.
@@ -235,13 +235,36 @@ the run. At most three distinct backends are tried.
 
 ## Safety
 
-- Worktree isolation per run; no edits to your working tree during `delegate`.
-- Hard timeout per run; the whole process group is killed on timeout.
-- Worker env strips `*_KEY`, `*_TOKEN` and `*_SECRET`.
-- Briefs are linted for missing `files`/`verify`, `.env` paths and obvious
+**A worktree is not a sandbox.** The worker is another agent running with your
+permissions, usually with edits and commands auto-approved. It can read and
+write elsewhere on your machine and use the network. "Do not push or add
+dependencies" is an instruction in its prompt, not something Bullpen enforces.
+Use it on code and machines where that is acceptable.
+
+**Free workers may train on your code**, and the default routing includes them.
+`--private` (or `privacy: private` in a brief) skips every backend not marked
+`trains_on_data: no`, and refuses a `--model` the backend does not list.
+
+What Bullpen does:
+
+- Runs each task in its own git worktree and does not edit your working tree
+  during `delegate`. It adds `.bullpen/` to the repository's local
+  `.git/info/exclude`.
+- Compares everything a run changed, including the worker's own commits, with
+  the brief's file list, and reports anything outside it as a risk.
+- Rejects a run that changed nothing (reviews excepted) or left its branch.
+- Refuses to land during a merge, rebase, cherry-pick or revert, or onto
+  another branch than the run started from unless you pass `--onto-current`.
+- Kills the whole process group when a run times out.
+- Removes `*_KEY`, `*_TOKEN` and `*_SECRET` from the worker's environment. Other
+  secrets, such as `*_PASSWORD` or `DATABASE_URL`, are passed on.
+- Rejects briefs without `files` or `verify`, with `.env` paths or with obvious
   secrets.
-- No `git push`, no remotes, no package installs.
-- Per-backend lock files serialize concurrent runs of the same backend.
+- Never pushes or adds remotes itself.
+
+Landing merges what passed verify when the run finished; it does not run verify
+again on the merged result. A worker that reports no risks is taken at its word
+by `--if-clean`, apart from the file list check.
 
 See `ROADMAP.md` for the full handoff/roadmap and `docs/backendfindings.md` for
 the verified backend flags.

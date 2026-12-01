@@ -10,6 +10,12 @@ cost limit), write `brief.md` from `brief-template.md` and run
 include a runnable `verify` command. Never include secrets, API keys, tokens or
 `.env` contents; the linter rejects obvious ones.
 
+## Landing
+
+`land` refuses during a merge, rebase, cherry-pick or revert, when the run
+changed nothing, and when another branch is checked out than the one the run
+started from (`--onto-current` overrides that last one).
+
 ## Parallel runs
 
 Repeat `--brief` and add `--parallel N` (max 4) for independent briefs. Each

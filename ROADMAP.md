@@ -469,6 +469,14 @@ For the Phase 2 exit behavior, tests cover:
   it advises delegating. Sonnet, low effort, `tests-suite`, one run each: alone
   44,657 tokens ($0.22), Bullpen with DeepSeek 22,429 ($0.085); both passed. The
   alone run had a heredoc refused by the allow list.
+- **2026-12-01 - landing and privacy fixes:** after two external reviews. Land
+  refuses while git is mid-operation (a failed land used to abort the user's
+  merge) and onto another branch; a run is checked from its recorded start, so
+  worker commits no longer escape the file list; no-op and off-branch runs fail;
+  `--private` applies to brief files; `.bullpen/` is locally excluded; the
+  README safety claims are corrected. Open from the reviews: re-verify at land,
+  missing risk lists treated as clean, `land latest` with parallel runs,
+  `--if-clean` and savings estimates, real isolation.
 - **Next:** OpenCode token counts (`--format json`), a real `revise`
   run, warm-cache fairness in the harness, repeats, other task
   classes and models, then real Codex/plugin

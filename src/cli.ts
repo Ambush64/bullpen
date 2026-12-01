@@ -138,7 +138,7 @@ program
     [] as string[],
   )
   .option("--verify <command>", "with --goal: command that proves the work")
-  .option("--private", "with --goal: skip backends that may train on data")
+  .option("--private", "skip backends that may train on data")
   .option("--review", "tests: give the worker a second pass to add missing tests (slow)")
   .option("--no-review", "no second pass (the default)")
   .option("--backend <id>", "backend id, or auto to use the router chain", "auto")
@@ -168,6 +168,7 @@ program
 
         const results = await delegateMany({
           briefs,
+          ...(options.private ? { private: true } : {}),
           ...(options.review !== undefined ? { review: options.review } : {}),
           backend: options.backend,
           ...(options.model !== undefined ? { model: options.model } : {}),
@@ -301,15 +302,20 @@ program
   .option("--repo <dir>", "repository root (default: current directory)")
   .option("--session <jsonl>", SESSION_HELP)
   .option("--if-clean", "land only if the run reports no risks")
-  .action((runId: string, options: { repo?: string; session?: string; ifClean?: boolean }) =>
-    guard(async () => {
-      const result = await land(runId, options);
-      console.log(
-        result.alreadyLanded
-          ? `${result.branch} is already landed`
-          : `landed ${result.branch} into the current branch`,
-      );
-    }),
+  .option("--onto-current", "land on the checked-out branch even if the run started elsewhere")
+  .action(
+    (
+      runId: string,
+      options: { repo?: string; session?: string; ifClean?: boolean; ontoCurrent?: boolean },
+    ) =>
+      guard(async () => {
+        const result = await land(runId, options);
+        console.log(
+          result.alreadyLanded
+            ? `${result.branch} is already landed`
+            : `landed ${result.branch} into the current branch`,
+        );
+      }),
   );
 
 program

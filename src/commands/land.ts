@@ -9,6 +9,8 @@ export interface LandOptions {
   session?: string;
   /** Refuse a run that reports risks, so that they are reviewed first. */
   ifClean?: boolean;
+  /** Land on the checked-out branch even if the run started elsewhere. */
+  ontoCurrent?: boolean;
 }
 
 export async function land(id: string, options: LandOptions = {}): Promise<LandResult> {
@@ -42,7 +44,9 @@ export async function land(id: string, options: LandOptions = {}): Promise<LandR
     );
   }
 
-  const result = await landRun(repoRoot, runId);
+  const result = await landRun(repoRoot, runId, {
+    ...(options.ontoCurrent ? { ontoCurrent: true } : {}),
+  });
   try {
     await appendLanded(report);
   } catch (error) {
