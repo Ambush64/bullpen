@@ -90,6 +90,11 @@ export async function suggest(options: SuggestOptions): Promise<Suggestion> {
   };
 }
 
+/** From the runs in README, "When to delegate"; update it as they change. */
+const WORKER_NOTE =
+  "Worker note: results depend on the worker. In our small test-writing trials, " +
+  "DeepSeek on OpenCode did well; leaving --backend out tries OpenCode first.";
+
 const VERDICTS: Record<Assessment["verdict"], string> = {
   delegate: "delegate",
   self: "do it yourself",
@@ -101,6 +106,7 @@ export function formatSuggestion(suggestion: Suggestion): string {
     `Suggestion: ${VERDICTS[suggestion.verdict]}`,
     ...suggestion.reasons.map((reason) => `- ${reason}`),
     ...(suggestion.command ? [`Run: ${suggestion.command}`] : []),
+    ...(suggestion.verdict === "delegate" ? [WORKER_NOTE] : []),
     "This is a rough local estimate; no model was asked.",
   ].join("\n");
 }

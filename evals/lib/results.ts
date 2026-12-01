@@ -6,6 +6,8 @@ import type { RunRecord } from "./run.js";
 export interface RunMeta {
   model: string;
   worker: string;
+  /** Absent for the direct flow, so earlier results still resume. */
+  flow?: "review";
   repeat: number;
   real: boolean;
   effort: string;
@@ -25,6 +27,7 @@ export interface Results {
 const COMPARED = [
   "model",
   "worker",
+  "flow",
   "repeat",
   "real",
   "effort",
@@ -42,6 +45,19 @@ function parseRecords(raw: string): RunRecord[] {
       return [];
     }
   });
+}
+
+/** Reads a finished or interrupted batch without changing it. */
+export async function readResults(dir: string): Promise<{ meta: RunMeta; records: RunRecord[] }> {
+  const metaPath = path.join(dir, "meta.json");
+  const resultsPath = path.join(dir, "results.jsonl");
+  if (!existsSync(metaPath) || !existsSync(resultsPath)) {
+    throw new Error(`no eval results in ${dir}`);
+  }
+  return {
+    meta: JSON.parse(await readFile(metaPath, "utf8")) as RunMeta,
+    records: parseRecords(await readFile(resultsPath, "utf8")),
+  };
 }
 
 export async function openResults(dir: string, meta: RunMeta, resume: boolean): Promise<Results> {

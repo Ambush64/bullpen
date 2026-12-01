@@ -41,6 +41,7 @@ bullpen delegate --class tests --files test/a.test.js,test/b.test.js --verify "n
   quotes, backticks, `$` and secrets.
 - Chain `land` only for tests, docs, boilerplate and explore. For other classes
   run `delegate` alone, check the diff, then `bullpen land <run-id>`.
+- Runs take minutes: give the command a 10 minute timeout.
 - In PowerShell 5.1 replace `&& X` with `; if ($?) { X }`.
 - Add `--private` if the code must not reach a backend that trains on data.
 
@@ -57,6 +58,17 @@ The command output is the report.
 - `no_backend`: discard, run `bullpen doctor`, and do the work yourself.
 
 Read the full diff for auth, crypto, payments, migrations or dependency changes.
+
+## Review before landing
+
+When asked to review, or when a missed case would matter: run `delegate` without
+`land`, read `git diff HEAD...bullpen/<run-id>` and the source it concerns, and
+look for untested conditions or wrong behaviour.
+
+- Gaps: `bullpen revise <run-id> --feedback "<each missing case>"`, once.
+- Only a few lines wrong: land, then fix them yourself.
+
+Then `bullpen land <run-id>`.
 
 ## Never
 

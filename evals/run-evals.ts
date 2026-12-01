@@ -8,6 +8,7 @@ import { claudeVersion, resolveClaude } from "./lib/claude.js";
 import { instructionFiles } from "./lib/isolation.js";
 import { projectRoot } from "./lib/paths.js";
 import { openResults } from "./lib/results.js";
+import { reusableAlone, taskInputs } from "./lib/reuse.js";
 import { runArm } from "./lib/run.js";
 import { renderTable } from "./lib/table.js";
 import { loadTasks, type Arm } from "./lib/tasks.js";
@@ -20,10 +21,12 @@ const USAGE = `usage: npm run eval -- (--real --model <name> | --claude <stand-i
   --model <name>         model for both arms
   --effort <level>       low, medium, high, xhigh or max (default: medium)
   --worker <backend>     Bullpen worker backend (default: auto)
+  --flow <name>          direct, or review: Claude checks the work before landing
   --tasks <id,id>        subset of tasks (default: all)
   --repeat <n>           repeats per task (default: 1)
   --out <dir>            new results directory (default: evals/results/<time>)
   --resume <dir>         continue an interrupted results directory
+  --reuse-alone <dir>    take Claude-alone runs from earlier results (repeatable)
   --max-budget-usd <n>   passed to Claude
   --keep                 keep the run directories
   --work-dir <dir>       where run directories are made (default: the temp directory)`;
@@ -45,10 +48,12 @@ async function evaluate(argv: string[], env: NodeJS.ProcessEnv): Promise<void> {
       model: { type: "string" },
       effort: { type: "string", default: "medium" },
       worker: { type: "string", default: "auto" },
+      flow: { type: "string", default: "direct" },
       tasks: { type: "string" },
       repeat: { type: "string", default: "1" },
       out: { type: "string" },
       resume: { type: "string" },
+      "reuse-alone": { type: "string", multiple: true },
       keep: { type: "boolean", default: false },
       "work-dir": { type: "string" },
       "max-budget-usd": { type: "string" },
@@ -74,6 +79,10 @@ async function evaluate(argv: string[], env: NodeJS.ProcessEnv): Promise<void> {
   if (!EFFORTS.includes(values.effort)) {
     throw new Error(`--effort must be one of ${EFFORTS.join(", ")}`);
   }
+  if (values.flow !== "direct" && values.flow !== "review") {
+    throw new Error("--flow must be direct or review");
+  }
+  const flow = values.flow === "review" ? ("review" as const) : ("direct" as const);
   const repeat = positive(values.repeat, "--repeat", true);
   const budget =
     values["max-budget-usd"] === undefined
@@ -101,20 +110,38 @@ async function evaluate(argv: string[], env: NodeJS.ProcessEnv): Promise<void> {
   const dir = path.resolve(
     values.resume ?? values.out ?? path.join(root, "evals", "results", started.replace(/[:.]/g, "-")),
   );
-  const results = await openResults(
-    dir,
-    {
-      model: values.model ?? "stand-in",
-      worker: values.worker,
-      repeat,
-      real: values.real,
-      effort: values.effort,
-      claude: version,
-      max_budget_usd: budget ?? null,
-      started,
-    },
-    values.resume !== undefined,
+  const meta = {
+    model: values.model ?? "stand-in",
+    worker: values.worker,
+    ...(flow === "review" ? { flow } : {}),
+    repeat,
+    real: values.real,
+    effort: values.effort,
+    claude: version,
+    max_budget_usd: budget ?? null,
+    started,
+  };
+  const fixtureDir = path.join(root, "evals", "fixture-repo");
+  const inputs = new Map<string, string>();
+  for (const task of tasks) inputs.set(task.id, await taskInputs(task, fixtureDir));
+  // Checked before anything is written, so a refusal leaves no results behind.
+  const reusable = await reusableAlone(
+    (values["reuse-alone"] ?? []).map((entry) => path.resolve(entry)),
+    meta,
+    tasks.map((task) => ({ id: task.id, inputs: inputs.get(task.id)! })),
   );
+
+  const results = await openResults(dir, meta, values.resume !== undefined);
+  const has = (task: string, arm: Arm, round: number): boolean =>
+    results.records.some(
+      (record) => record.task === task && record.arm === arm && record.repeat === round,
+    );
+  for (const note of reusable.notes) console.log(note);
+  const copied = reusable.records.filter((record) => !has(record.task, "alone", record.repeat));
+  for (const record of copied) await results.append(record);
+  if (copied.length > 0) {
+    console.log(`reusing ${copied.length} saved Claude-alone run${copied.length === 1 ? "" : "s"}`);
+  }
 
   const planned = tasks.flatMap((task, index) =>
     Array.from({ length: repeat }, (_, offset) => {
@@ -125,12 +152,7 @@ async function evaluate(argv: string[], env: NodeJS.ProcessEnv): Promise<void> {
       return arms.map((arm) => ({ task, arm, round }));
     }).flat(),
   );
-  const pending = planned.filter(
-    ({ task, arm, round }) =>
-      !results.records.some(
-        (record) => record.task === task.id && record.arm === arm && record.repeat === round,
-      ),
-  );
+  const pending = planned.filter(({ task, arm, round }) => !has(task.id, arm, round));
 
   if (values.real) {
     console.log(`about to start ${pending.length} Claude sessions; this spends your quota`);
@@ -149,17 +171,18 @@ async function evaluate(argv: string[], env: NodeJS.ProcessEnv): Promise<void> {
     const record = await runArm(task, arm, {
       claude,
       worker: values.worker,
+      flow,
       repeat: round,
       effort: values.effort,
       ...(values.model !== undefined ? { model: values.model } : {}),
       ...(budget !== undefined ? { maxBudgetUsd: budget } : {}),
       keep: values.keep,
       tmpDir: workDir,
-      fixtureDir: path.join(root, "evals", "fixture-repo"),
+      fixtureDir,
       cliPath,
       env: runEnv,
     });
-    await results.append(record);
+    await results.append({ ...record, inputs: inputs.get(task.id)! });
     await writeTable();
     console.log(
       `${task.id} ${arm} #${round}: ${record.passed ? "passed" : "failed"}, ` +

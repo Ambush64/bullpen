@@ -1,6 +1,6 @@
 # Bullpen evals
 
-Runs 11 tasks twice, by Claude alone and by Claude delegating through Bullpen,
+Runs 12 tasks twice, by Claude alone and by Claude delegating through Bullpen,
 and writes a table of measured orchestrator tokens, pass rate and wall time.
 
 Design: `docs/superpowers/specs/2026-11-30-phase4-evals-design.md`.
@@ -21,7 +21,7 @@ The table is labelled `STAND-IN RUN: not a measurement`.
 ## Real runs
 
 Real runs start Claude sessions and spend your plan quota or API credit: two per
-task per repeat, so 22 for the full set once. Delegation also uses the chosen
+task per repeat, so 24 for the full set once. Delegation also uses the chosen
 worker backend. Start with one pair:
 
 ```bash
@@ -35,9 +35,11 @@ npm run eval -- --real --model <name> --worker <backend> --tasks tests-shipping
 | `--model <name>` | model used by both arms |
 | `--effort <level>` | effort for both arms (default `medium`) |
 | `--worker <backend>` | Bullpen backend for delegation (default `auto`) |
+| `--flow <name>` | `direct` (default), or `review`: Claude checks the work before landing |
 | `--tasks <id,id>` | subset of `evals/tasks/` |
 | `--repeat <n>` | repeats per task; the table shows medians |
 | `--out <dir>` / `--resume <dir>` | new results directory, or continue an interrupted one |
+| `--reuse-alone <dir>` | take Claude-alone runs from earlier results instead of running them (repeatable) |
 | `--max-budget-usd <n>` | passed to Claude |
 | `--keep` | keep each run directory for inspection |
 | `--work-dir <dir>` | where run directories are made (default: the temp directory) |
@@ -45,6 +47,13 @@ npm run eval -- --real --model <name> --worker <backend> --tasks tests-shipping
 Results go to `evals/results/<time>/` as `meta.json`, `results.jsonl` and
 `table.md`. `--resume` refuses a different model, worker, repeat count, effort,
 budget or Claude version.
+
+Changing Bullpen does not change what Claude does alone, so there is no need to
+pay for that arm again: `--reuse-alone evals/results/<earlier>` copies its saved
+runs. It refuses a different model, effort, budget or Claude version, and runs a
+task again if its prompt or starting files changed. Results saved before this
+option exist without that fingerprint; they are reused with a notice. A run to
+measure variation should leave the option out.
 
 Inherited `CLAUDE*` variables are removed from runs, except sign-in and platform
 settings (`CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN`, the Bedrock, Vertex and

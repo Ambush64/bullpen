@@ -69,11 +69,11 @@ async function snapshot(root: string): Promise<string> {
 }
 
 describe("eval tasks", () => {
-  it("ships the four tests, two refactor, two bugfix, one migration, one docs and one explore task", () => {
+  it("ships the five tests, two refactor, two bugfix, one migration, one docs and one explore task", () => {
     const counts: Record<string, number> = {};
     for (const task of tasks) counts[task.class] = (counts[task.class] ?? 0) + 1;
     expect(counts).toEqual({
-      tests: 4,
+      tests: 5,
       refactor: 2,
       bugfix: 2,
       migration: 1,
@@ -123,7 +123,7 @@ describe("eval tasks", () => {
     },
   );
 
-  it.each(["tests-discounts", "tests-inventory", "tests-shipping"])(
+  it.each(["tests-discounts", "tests-inventory", "tests-shipping", "tests-tax"])(
     "%s: rejects a test file that asserts nothing",
     async (id) => {
       const task = byId(id);

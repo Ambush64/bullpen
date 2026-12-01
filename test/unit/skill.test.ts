@@ -28,6 +28,13 @@ describe("bullpen skill", () => {
     expect(await read("commands/bullpen.md")).toContain("bullpen suggest");
   });
 
+  it("says how to review a run and send work back", async () => {
+    const skill = await read("skills/bullpen/SKILL.md");
+
+    expect(skill).toContain("git diff HEAD...bullpen/<run-id>");
+    expect(skill).toContain("bullpen revise <run-id> --feedback");
+  });
+
   it("is what the slash command points to", async () => {
     const command = await read("commands/bullpen.md");
 

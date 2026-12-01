@@ -56,7 +56,8 @@ describe("delegate router", () => {
       ]);
 
       const before = await readFile(path.join(repo, "target.txt"), "utf8");
-      const { report } = await delegate({ brief, repo });
+      // Routing only: the review pass has its own tests.
+      const { report } = await delegate({ brief, repo, review: false });
 
       expect(report.status).toBe("success");
       expect(report.backend).toBe("kilo");

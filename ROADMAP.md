@@ -248,7 +248,7 @@ from Codex.
 
 ### Phase 4 — evals and proof
 
-- [x] Fixture repo + 11 tasks (4 tests, 2 refactor, 2 bugfix, 1 migration,
+- [x] Fixture repo + 12 tasks (5 tests, 2 refactor, 2 bugfix, 1 migration,
   1 docs, 1 explore), hidden checks and a harness (`npm run eval`, see
   `evals/README.md`).
 - [ ] Paired runs: Claude-alone vs Bullpen; real tokens, pass rate, wall time.
@@ -447,6 +447,29 @@ For the Phase 2 exit behavior, tests cover:
 - **2026-11-30 - suggest:** `bullpen suggest` gives a local verdict (delegate,
   do it yourself, unsure) from a prompt or Markdown file. Its limits and ratios
   rest on the few Haiku runs above and have not been tuned further.
-- **Next:** repeats, a 50-line task to test the lower size limit, other task
+- **2026-11-30 - eval reuse and small task:** `--reuse-alone` takes saved
+  Claude-alone runs instead of repeating them, and `tests-tax` (about 40 lines)
+  is there to test the lower size limit. Not yet run for real.
+- **2026-11-30 - small task run:** `tests-tax`, Haiku, low effort, Kilo worker,
+  one run each: alone 19,627 tokens, passed, 18s; Bullpen 22,630, failed (tests
+  missed the `inherited-region` bug), 142s. Bullpen ran first on a cold prompt
+  cache. It landed in one command, so the short-risk-list rule held this once.
+- **2026-11-30 - review pass:** a `tests` run that verifies gets a second pass
+  from the same worker to add missing tests, undone if it fails verify. Two real
+  runs: `tests-suite` passed (29,094 tokens, 901s); `tests-tax` failed on the
+  same bug (13,954 tokens, 321s). No quality gain shown, at a large time cost.
+- **2026-12-01 - worker model and Claude review:** the review pass is now
+  opt-in; added `bullpen revise` and `--flow review`; OpenCode's default model
+  is now `deepseek-v4.1-flash-free`. With it, `tests-tax` and `tests-suite`
+  passed at 14,088 and 14,053 tokens. Claude review with the Kilo free model:
+  failed at 27,526 and passed at 33,854; `revise` was not used. A repeat of the
+  DeepSeek runs passed both again: 13,928 and 23,936 (the latter on a cold
+  cache).
+- **2026-12-01 - Sonnet and worker note:** `suggest` now adds a worker note when
+  it advises delegating. Sonnet, low effort, `tests-suite`, one run each: alone
+  44,657 tokens ($0.22), Bullpen with DeepSeek 22,429 ($0.085); both passed. The
+  alone run had a heredoc refused by the allow list.
+- **Next:** OpenCode token counts (`--format json`), a real `revise`
+  run, warm-cache fairness in the harness, repeats, other task
   classes and models, then real Codex/plugin
   validation and the remaining unverified backend shapes.

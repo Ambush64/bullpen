@@ -67,6 +67,19 @@ describe("loadTasks", () => {
 });
 
 describe("buildPrompt", () => {
+  it("asks Claude to review before landing in the review flow", async () => {
+    await addTask("a-task");
+    const [task] = await loadTasks(dir);
+
+    const reviewed = buildPrompt(task!, "bullpen", "fake", "review");
+
+    expect(reviewed).toContain("review the result");
+    expect(reviewed).toContain("bullpen revise");
+    expect(buildPrompt(task!, "alone", "fake", "review")).toBe(
+      buildPrompt(task!, "alone", "fake"),
+    );
+  });
+
   it("gives both arms the same request, verify command and file list", async () => {
     await addTask("a-task");
     const [task] = await loadTasks(dir);

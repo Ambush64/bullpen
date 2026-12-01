@@ -11,7 +11,7 @@ import { findSessionFile } from "../../src/core/measure/session-file.js";
 import { runProcess, type ProcessResult } from "../../src/core/runner.js";
 import { getRunState } from "../../src/core/workspace.js";
 import { claudeArgs, type ClaudeCommand } from "./claude.js";
-import { buildPrompt, type Arm, type EvalTask } from "./tasks.js";
+import { buildPrompt, type Arm, type EvalTask, type Flow } from "./tasks.js";
 import { killDescendants } from "./tree.js";
 import { prepareRun, removeRun, type RunSpace } from "./workspace.js";
 
@@ -41,11 +41,16 @@ export interface RunRecord {
   bullpen: BullpenRecord | null;
   /** The run directory, when it was kept. */
   kept?: string;
+  /** Fingerprint of the task's prompt and starting files; see `reuse.ts`. */
+  inputs?: string;
+  /** Copied from an earlier batch instead of run. */
+  reused?: boolean;
 }
 
 export interface RunOptions {
   claude: ClaudeCommand;
   worker: string;
+  flow?: Flow;
   repeat: number;
   effort: string;
   model?: string;
@@ -155,7 +160,7 @@ export async function runArm(task: EvalTask, arm: Arm, options: RunOptions): Pro
       {
         cwd: space.repo,
         env: space.env,
-        stdin: buildPrompt(task, arm, options.worker),
+        stdin: buildPrompt(task, arm, options.worker, options.flow),
         timeoutMs: task.timeout_sec * 1000,
         onTimeout: killDescendants,
       },

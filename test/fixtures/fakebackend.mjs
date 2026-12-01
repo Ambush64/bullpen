@@ -18,6 +18,39 @@ function ensureTarget() {
   }
 }
 
+const reviewing = /^## (Review pass|Revision)$/m.test(prompt);
+
+// The review-* behaviors write the same first version and differ afterwards.
+if (behavior.startsWith("review-")) {
+  ensureTarget();
+  if (!reviewing) {
+    appendFileSync(target, "// fake edit\n", "utf8");
+    emit({ summary: "First pass done.", risks: ["none"], usage: { input: 1200, output: 80 } });
+  } else if (behavior === "review-adds") {
+    appendFileSync(target, "// review edit\n", "utf8");
+    emit({
+      summary: "Review done.",
+      risks: ["Review found a gap."],
+      usage: { input: 300, output: 20 },
+    });
+  } else if (behavior === "review-breaks") {
+    writeFileSync(target, "BROKEN\n", "utf8");
+    writeFileSync("stray.txt", "left behind\n", "utf8");
+    emit({ summary: "Review done.", risks: ["unsure"] });
+  } else {
+    writeFileSync(target, "half written\n", "utf8");
+    process.stderr.write("TypeError: fake crash during review\n");
+    process.exit(2);
+  }
+  process.exit(0);
+}
+
+// Other workers find nothing to add when asked to review.
+if (reviewing) {
+  emit({ summary: "Nothing to add.", risks: ["none"] });
+  process.exit(0);
+}
+
 switch (behavior) {
   case "success": {
     ensureTarget();

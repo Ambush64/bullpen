@@ -11,8 +11,8 @@ output: text
 cost_tier: free
 trains_on_data: maybe
 models:
-  default: opencode/deepseek-v4-flash-free
-  alternatives: [opencode/big-pickle, opencode/mimo-v2.5-free]
+  default: opencode/deepseek-v4.1-flash-free
+  alternatives: [opencode/mimo-v2.6-flash-free]
 quota:
   kind: unknown
   cooldown_on: ["429", "rate limit", "quota", "out of extra usage"]

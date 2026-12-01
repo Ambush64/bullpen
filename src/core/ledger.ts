@@ -156,6 +156,26 @@ export async function appendLanded(report: Report): Promise<LedgerLine | undefin
 }
 
 /**
+ * Appends a newer copy of a run's line after the worker revised it, keeping
+ * what the orchestrator spent.
+ */
+export async function appendRevision(report: Report): Promise<LedgerLine | undefined> {
+  const current = latestPerRun(await readLedger()).find(
+    (line) => line.run_id === report.run_id,
+  );
+  if (!current) return undefined;
+
+  const line: LedgerLine = LedgerLineSchema.parse({
+    ...current,
+    status: report.status,
+    worker_tokens: report.worker_tokens.input + report.worker_tokens.output,
+  });
+
+  await writeLine(line);
+  return line;
+}
+
+/**
  * Appends a newer copy of a run's line with its measured review tokens. The
  * original `ts` is kept so report windows do not shift. Returns nothing for a
  * run the ledger does not have.

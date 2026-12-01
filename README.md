@@ -57,6 +57,8 @@ bullpen backends
 bullpen delegate --class tests --files test/a.test.js --verify "npm test" --goal "Write tests for src/a.js."
 bullpen land latest --if-clean # land it unless the run reports risks
 bullpen suggest --file task.md # is this worth delegating?
+bullpen revise <run-id> --feedback "..." # send your review back to the worker
+# --review gives a test task a second worker pass (off by default, slow)
 bullpen mark                   # before writing a brief: measure its tokens
 bullpen delegate --brief brief.md                 # auto router
 bullpen delegate --brief brief.md --backend kilo  # pin one backend
@@ -93,8 +95,8 @@ bullpen suggest "Write tests for src/shipping.js in test/shipping.test.js"
 bullpen suggest --file task.md
 ```
 
-It answers **delegate** (with the command to run), **do it yourself** or
-**unsure**, and says why. It uses local rules and calls no model:
+It answers **delegate** (with the command to run and a note on workers),
+**do it yourself** or **unsure**, and says why. It uses local rules and calls no model:
 
 - security-sensitive and design work stays with you;
 - five or more files, or 400 or more lines, to read: delegate;
@@ -114,16 +116,56 @@ Kilo worker. Each Bullpen figure is a single run.
 
 | Task | Claude alone | With Bullpen | Saved |
 | --- | --- | --- | --- |
+| tests for an 8-line module (about 40 to 80 lines) | 19,627 | 22,630, failed the check | none (15% more) |
 | tests for one module (about 100 to 160 lines) | 19,584 and 30,861 | 13,696 | 30% to 56% |
 | tests for three modules (about 340 to 390 lines) | 44,738 and 47,550 | 17,710 | 60% to 63% |
 
-- No task under about 100 lines has been measured. Other models, efforts and task types are untested.
+**The worker model matters most.** The table above used Kilo's free automatic
+model. Later runs (Haiku, against the same Claude-alone results; DeepSeek twice
+per task, the review setup once):
+
+| Setup | 8-line module | Three modules |
+| --- | --- | --- |
+| OpenCode, DeepSeek v4.1 Flash (free), one command | 2 of 2 passed, 13,928 and 14,088 (28% to 29% less) | 2 of 2 passed, 14,053 and 23,936 (46% to 70% less) |
+| Kilo free model, Claude reviews before landing | failed, 27,526 (40% more) | passed, 33,854 (24% to 29% less) |
+
+- **Claude Sonnet**, low effort, three modules, one run each: alone 44,657
+  tokens, $0.22, 75s; with DeepSeek 22,429 tokens, $0.085, 215s (50% fewer
+  tokens, 61% lower cost). Both passed. The Bullpen run started on an empty
+  prompt cache (about 9,000 tokens), and Claude alone lost one large command to
+  a permission refusal of the eval harness and wrote that content again, so each
+  side carries some waste.
+- The 23,936 run started on an empty prompt cache, which accounts for roughly
+  9,000 of its tokens.
+- Run without Claude, DeepSeek passed both tasks (the 8-line one twice) and
+  MiMo v2.6 Flash passed the 8-line one; Kilo's Nemotron 3 Ultra failed it.
+- Claude reviewing the work roughly doubled its tokens on the three-module task,
+  did not find the missed bug, and chose to fix small points itself instead of
+  using `bullpen revise`, so `revise` has not been run with a real worker.
+- Leave `--backend` out: the automatic chain for tests tries OpenCode first.
+- Token counts for OpenCode workers are character estimates and far too low, so
+  `bullpen report` understates its savings.
+
+- Only one task under about 100 lines has been measured, once. Its Bullpen run
+  went first and paid to fill an empty prompt cache (roughly 9,000 tokens more
+  than the other run paid), so the token difference alone does not settle the
+  lower limit.
+- Opus, higher efforts and other task types are untested.
 - Claude alone varied by more than half between runs of the same small task.
-- Worker tokens are not counted above (56,000 to 173,000 on the free model).
-- Bullpen took about 2.5 to 3.5 times longer.
-- A passing verify command does not prove quality. One three-module run passed
-  `npm test` but its tests missed a seeded bug. The worker is now told to test
-  every limit and error condition, and the next run passed.
+- Worker tokens are not counted above (46,000 to 173,000 on the free model).
+- Bullpen took about 2.5 to 8 times longer.
+- A passing verify command does not prove quality. Two Bullpen runs passed
+  `npm test` but their tests missed a seeded bug: a three-module run, and the
+  8-line module run, which came after the worker was told to test every limit and
+  error condition. Claude alone passed all of its runs. The table above was
+  measured without the second worker pass that test tasks now get.
+- With the second pass (one run each): the three-module task passed with 29,094
+  tokens in 901s; the 8-line task used 13,954 tokens in 321s and missed the same
+  bug again. So the pass has not been shown to improve quality, and it made runs
+  much slower (worker tokens 87,000 and 248,000). The three-module run outlasted
+  Claude's 10 minute command limit, which cost two extra turns. The 13,954
+  figure, on a warm cache, is below Claude alone: the earlier 15% excess on that
+  task came mostly from the empty cache.
 - The first version of the skill used 82% more tokens than Claude alone on a
   small task: it wrote a brief file and took eight turns instead of three.
 
@@ -153,7 +195,7 @@ detection has been checked only in the Claude desktop app.
 
 ## Evals
 
-`evals/` runs 11 tasks by Claude alone and through Bullpen and tables the
+`evals/` runs 12 tasks by Claude alone and through Bullpen and tables the
 measured tokens. The few real runs so far are summarised under
 "When to delegate". See [evals/README.md](evals/README.md).
 

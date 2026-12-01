@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 import type { BackendDefinition } from "../core/registry.js";
 import { lintBrief, parseBriefFile, type ParsedBrief } from "../core/brief.js";
 import {
@@ -30,8 +32,11 @@ import {
   makeRunId,
   resetWorkspace,
   resolveRepoRoot,
+  restoreWorkspace,
+  snapshotWorkspace,
   stageChanges,
   worktreeRelative,
+  type Workspace,
 } from "../core/workspace.js";
 
 export interface DelegateOptions {
@@ -43,6 +48,8 @@ export interface DelegateOptions {
   model?: string;
   /** Claude session JSONL used for token capture; see `bullpen mark`. */
   session?: string;
+  /** true gives a test task a second pass that adds missing tests. */
+  review?: boolean;
 }
 
 export interface DelegateResult {
@@ -57,6 +64,7 @@ export interface DelegateManyOptions {
   model?: string;
   parallel?: number;
   session?: string;
+  review?: boolean;
 }
 
 export interface DelegateManyResult {
@@ -126,6 +134,24 @@ export function buildPrompt(parsed: ParsedBrief): string {
   ].join("\n");
 }
 
+/**
+ * Tests that pass can still miss bugs, and only the worker can add more without
+ * spending orchestrator tokens.
+ */
+export function buildReviewPrompt(parsed: ParsedBrief): string {
+  return [
+    buildPrompt(parsed),
+    "",
+    "## Review pass",
+    "Your first version is already in the worktree and the verify command passes.",
+    "Passing tests prove little. Read the code under test again and go through it",
+    "condition by condition: for each check, limit and lookup, ask which plausible",
+    "mistake there would go unnoticed, then add or sharpen a test that would fail",
+    "because of it. Do not delete or weaken existing tests. The rules and the way",
+    "to finish above still apply.",
+  ].join("\n");
+}
+
 function lastMeaningfulLine(text: string): string {
   const lines = text
     .replace(/\r\n/g, "\n")
@@ -188,6 +214,46 @@ function attemptsSummary(attempts: AttemptRecord[], plan: RoutePlan): string {
       ? ` Skipped: ${plan.skipped.map((entry) => `${entry.id} (${entry.reason})`).join(", ")}.`
       : "";
   return `No backend completed the run. Attempts: ${tried}.${skipped}`;
+}
+
+/** Prompt and result of one worker run, for token accounting. */
+export interface WorkerPass {
+  prompt: string;
+  outcome: WorkerOutcome;
+}
+
+/** Reported usage if any pass gave it, otherwise a character-count estimate. */
+export function workerUsage(passes: WorkerPass[]): Report["worker_tokens"] {
+  if (passes.length === 0) return { input: 0, output: 0, source: "unknown" };
+  const reported = passes.flatMap((pass) => collectUsage(pass.outcome.events) ?? []);
+  const counted =
+    reported.length > 0
+      ? reported
+      : passes.map((pass) => ({
+          input: Math.ceil(pass.prompt.length / 4),
+          output: Math.ceil(pass.outcome.process.stdout.length / 4),
+        }));
+  return {
+    input: Math.round(counted.reduce((sum, usage) => sum + usage.input, 0)),
+    output: Math.round(counted.reduce((sum, usage) => sum + usage.output, 0)),
+    source: reported.length > 0 ? "reported" : "estimated",
+  };
+}
+
+/** Runs a later pass over existing work and undoes it unless that still verifies. */
+export async function runFollowUp(
+  backend: BackendDefinition,
+  workspace: Workspace,
+  parsed: ParsedBrief,
+  model: string | undefined,
+  prompt: string,
+): Promise<WorkerPass> {
+  const snapshot = await snapshotWorkspace(workspace);
+  const outcome = await runAttempt(backend, prompt, workspace.worktree, parsed, model);
+  if (outcome.kind !== "success") {
+    await restoreWorkspace(workspace, snapshot);
+  }
+  return { prompt, outcome };
 }
 
 async function runAttempt(
@@ -263,7 +329,7 @@ async function runAttempt(
 }
 
 /** Changed files that no entry of the brief's file list covers. */
-function outsideScope(changed: string[], allowed: string[]): string[] {
+export function outsideScope(changed: string[], allowed: string[]): string[] {
   const clean = (value: string): string =>
     value.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
   const entries = allowed.map(clean);
@@ -273,7 +339,7 @@ function outsideScope(changed: string[], allowed: string[]): string[] {
   });
 }
 
-function allRisks(reported: string[], outside: string[]): string[] {
+export function allRisks(reported: string[], outside: string[]): string[] {
   if (outside.length === 0) return reported;
   return [`changed files outside the brief: ${outside.join(", ")}`, ...realRisks(reported)];
 }
@@ -281,10 +347,12 @@ function allRisks(reported: string[], outside: string[]): string[] {
 async function writeRunReport(
   repoRoot: string,
   report: Report,
-  taskClass: ParsedBrief["brief"]["class"],
+  { raw: brief, brief: { class: taskClass } }: ParsedBrief,
   briefTokens: number | undefined,
 ): Promise<string> {
   const reportPath = await writeReport(repoRoot, report);
+  // `bullpen revise` needs the original task.
+  await writeFile(path.join(path.dirname(reportPath), "brief.md"), brief, "utf8");
   try {
     await appendLedger(report, {
       repo: repoRoot,
@@ -348,7 +416,7 @@ async function delegateOne(
       worktree: "",
       branch: "",
     };
-    const reportPath = await writeRunReport(repoRoot, report, parsed.brief.class, briefTokens);
+    const reportPath = await writeRunReport(repoRoot, report, parsed, briefTokens);
     return { report, reportPath };
   }
 
@@ -358,6 +426,7 @@ async function delegateOne(
   const crashRetried = new Set<string>();
 
   let lastOutcome: WorkerOutcome | undefined;
+  let review: WorkerPass | undefined;
   let lastBackend: BackendDefinition | undefined;
   let verify: VerifyResult | undefined;
   let status: ReportStatus | undefined;
@@ -397,6 +466,28 @@ async function delegateOne(
 
       if (outcome.kind === "success") {
         status = "success";
+        const changed = (await stageChanges(workspace)).files.length > 0;
+        if (parsed.brief.class === "tests" && options.review === true && changed) {
+          review = await runFollowUp(
+            backend,
+            workspace,
+            parsed,
+            options.model,
+            buildReviewPrompt(parsed),
+          );
+          attempts.push({ backend: backend.id, result: `review:${review.outcome.kind}` });
+          if (review.outcome.kind === "success") {
+            verify = review.outcome.verify;
+          } else if (review.outcome.kind === "rate_limited") {
+            await markCooldown(
+              backend.id,
+              backend.quota.cooldown_minutes,
+              "rate limited or quota exhausted",
+            ).catch(() => {
+              // A state write failure must not hide the worker result.
+            });
+          }
+        }
         break;
       }
       if (outcome.kind === "failed_verify") {
@@ -475,20 +566,15 @@ async function delegateOne(
         ? failureSummary(lastBackend, status, lastOutcome?.process, verify)
         : attemptsSummary(attempts, plan));
 
-  const usage = lastOutcome ? collectUsage(lastOutcome.events) : undefined;
-  const workerTokens = usage
-    ? {
-        input: Math.round(usage.input),
-        output: Math.round(usage.output),
-        source: "reported" as const,
-      }
-    : lastOutcome
-      ? {
-          input: Math.ceil(prompt.length / 4),
-          output: Math.ceil(lastOutcome.process.stdout.length / 4),
-          source: "estimated" as const,
-        }
-      : { input: 0, output: 0, source: "unknown" as const };
+  const passes: WorkerPass[] = [
+    ...(lastOutcome ? [{ prompt, outcome: lastOutcome }] : []),
+    ...(review ? [review] : []),
+  ];
+  const reviewed = review?.outcome.kind === "success" ? review.outcome : undefined;
+  const firstRisks = collectRisks(lastOutcome?.events ?? []);
+  const added = realRisks(collectRisks(reviewed?.events ?? []));
+  const risks =
+    added.length > 0 ? [...new Set([...realRisks(firstRisks), ...added])] : firstRisks;
 
   const report: Report = {
     run_id: runId,
@@ -504,17 +590,14 @@ async function delegateOne(
       exit_code: verify?.exit_code ?? -1,
       tail: verify?.tail ?? `not run (${status})`,
     },
-    risks: allRisks(
-      collectRisks(lastOutcome?.events ?? []),
-      outsideScope(staged.files, parsed.brief.files),
-    ),
-    worker_tokens: workerTokens,
+    risks: allRisks(risks, outsideScope(staged.files, parsed.brief.files)),
+    worker_tokens: workerUsage(passes),
     duration_sec: Math.round((Date.now() - started) / 100) / 10,
     worktree: worktreeRelative(workspace),
     branch: workspace.branch,
   };
 
-  const reportPath = await writeRunReport(repoRoot, report, parsed.brief.class, briefTokens);
+  const reportPath = await writeRunReport(repoRoot, report, parsed, briefTokens);
   return { report, reportPath };
 }
 
@@ -569,6 +652,7 @@ export async function delegateMany(
           ...(options.backend !== undefined ? { backend: options.backend } : {}),
           ...(options.repo !== undefined ? { repo: options.repo } : {}),
           ...(options.model !== undefined ? { model: options.model } : {}),
+          ...(options.review !== undefined ? { review: options.review } : {}),
         };
         const result = await delegateOne(single, repoRoot, claim?.shares[index]);
         results[index] = { brief: label, report: result.report, reportPath: result.reportPath };
@@ -615,6 +699,12 @@ export function describeRun(report: Report, reportPath: string): string {
       `verify failed (exit ${report.verify.exit_code}):`,
       report.verify.tail.slice(-SHOWN_TAIL_CHARS),
     );
+  }
+  const [pass, result] = report.attempts.at(-1)?.result.split(":") ?? [];
+  if ((pass === "review" || pass === "revise") && result !== "success") {
+    const name = pass === "review" ? "review pass" : "revision";
+    const kept = pass === "review" ? "first" : "earlier";
+    lines.push(`${name}: ${result}; kept the ${kept} version`);
   }
   lines.push(`report: ${reportPath}`);
   return lines.join("\n");

@@ -5,6 +5,8 @@ import { z } from "zod";
 import { TASK_CLASSES } from "../../src/core/brief.js";
 
 export type Arm = "alone" | "bullpen";
+/** How the Bullpen arm lands work: at once, or after Claude has reviewed it. */
+export type Flow = "direct" | "review";
 
 const TaskSchema = z.object({
   id: z.string().min(1),
@@ -49,7 +51,12 @@ export async function loadTasks(tasksDir: string, only?: string[]): Promise<Eval
 }
 
 /** Both arms get the same request; only the Bullpen arm is told to delegate. */
-export function buildPrompt(task: EvalTask, arm: Arm, worker: string): string {
+export function buildPrompt(
+  task: EvalTask,
+  arm: Arm,
+  worker: string,
+  flow: Flow = "direct",
+): string {
   const base = [
     task.request,
     "",
@@ -57,5 +64,8 @@ export function buildPrompt(task: EvalTask, arm: Arm, worker: string): string {
     `Only change: ${task.files.join(", ")}`,
   ].join("\n");
   if (arm === "alone") return base;
+  if (flow === "review") {
+    return `${base}\n\nUse the Bullpen skill to delegate this task with \`--backend ${worker}\`. Before landing, review the result as the skill describes: send any gaps back to the worker with \`bullpen revise\`, or fix them yourself after landing if that takes only a few lines.`;
+  }
   return `${base}\n\nUse the Bullpen skill to delegate this task with \`--backend ${worker}\`, and land the result if it succeeds.`;
 }

@@ -109,11 +109,13 @@ export function renderTable(meta: RunMeta, records: RunRecord[]): string {
       (record) => record.passed,
     );
 
+  const reused = records.filter((record) => record.reused).length;
+
   return [
     ...(meta.real ? [] : ["STAND-IN RUN: not a measurement", ""]),
     "# Bullpen eval results",
     "",
-    `Model: ${meta.model} | Worker: ${meta.worker} | Repeats: ${meta.repeat} | Started: ${meta.started}`,
+    `Model: ${meta.model} | Worker: ${meta.worker}${meta.flow ? ` | Flow: ${meta.flow}` : ""} | Repeats: ${meta.repeat} | Started: ${meta.started}`,
     `Effort: ${meta.effort} | Claude: ${meta.claude} | Budget: ${
       meta.max_budget_usd === null ? "none" : `$${meta.max_budget_usd}`
     }`,
@@ -137,6 +139,11 @@ export function renderTable(meta: RunMeta, records: RunRecord[]): string {
     "",
     "Tokens are weighted orchestrator tokens: input + output + cache creation + cache read / 10.",
     "Task values are medians over measured repeats. With few repeats these numbers are noisy.",
+    ...(reused > 0
+      ? [
+          `${reused} Claude-alone ${reused === 1 ? "run was" : "runs were"} reused from an earlier batch.`,
+        ]
+      : []),
     "",
   ].join("\n");
 }

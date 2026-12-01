@@ -16,6 +16,20 @@ Repeat `--brief` and add `--parallel N` (max 4) for independent briefs. Each
 gets its own run id, worktree and report. Land them one at a time by run id, not
 with `land latest`.
 
+## Revise
+
+`bullpen revise <run-id> --feedback "..."` sends your review back to the worker
+that did a pending run. Verify runs again; if the revision fails, the earlier
+version is kept. A `failed_verify` run can be revised too.
+
+## Review pass
+
+With `--review`, a `tests` run that passes its verify command gets a second pass
+from the same worker: go through the code condition by condition and add the tests that are
+missing. If that pass fails, times out or breaks verify, the first version is
+kept and the output says so. It is off by default: it costs much more time and
+worker quota and has not been shown to improve quality.
+
 ## Is it worth delegating?
 
 `bullpen suggest "<task>"` or `bullpen suggest --file task.md` gives a local,

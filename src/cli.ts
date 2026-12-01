@@ -16,6 +16,7 @@ import { mark } from "./commands/mark.js";
 import { formatInit, init, type InitTarget } from "./commands/init.js";
 import { formatMode, getMode, setMode, type ModeValue } from "./commands/mode.js";
 import { formatReportTable, report } from "./commands/report.js";
+import { revise } from "./commands/revise.js";
 import { formatStatusTable, status } from "./commands/status.js";
 import { formatSuggestion, suggest } from "./commands/suggest.js";
 import { inlineBrief, type ParsedBrief } from "./core/brief.js";
@@ -138,6 +139,8 @@ program
   )
   .option("--verify <command>", "with --goal: command that proves the work")
   .option("--private", "with --goal: skip backends that may train on data")
+  .option("--review", "tests: give the worker a second pass to add missing tests (slow)")
+  .option("--no-review", "no second pass (the default)")
   .option("--backend <id>", "backend id, or auto to use the router chain", "auto")
   .option("--model <model>", "override the backend's default model")
   .option("--repo <dir>", "repository root (default: current directory)")
@@ -150,6 +153,7 @@ program
       repo?: string;
       parallel: string;
       session?: string;
+      review?: boolean;
     }) =>
       guard(async () => {
         const briefs = briefsFrom(options);
@@ -164,6 +168,7 @@ program
 
         const results = await delegateMany({
           briefs,
+          ...(options.review !== undefined ? { review: options.review } : {}),
           backend: options.backend,
           ...(options.model !== undefined ? { model: options.model } : {}),
           ...(options.repo !== undefined ? { repo: options.repo } : {}),
@@ -304,6 +309,21 @@ program
           ? `${result.branch} is already landed`
           : `landed ${result.branch} into the current branch`,
       );
+    }),
+  );
+
+program
+  .command("revise <runId>")
+  .description("send review feedback to the run's worker before landing (or `latest`)")
+  .requiredOption("--feedback <text>", "what the worker should change")
+  .option("--repo <dir>", "repository root (default: current directory)")
+  .action((runId: string, options: { feedback: string; repo?: string }) =>
+    guard(async () => {
+      const result = await revise(runId, options);
+      console.log(describeRun(result.report, result.reportPath));
+      if (result.report.status !== "success") {
+        process.exitCode = 1;
+      }
     }),
   );
 

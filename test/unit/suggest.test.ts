@@ -186,6 +186,24 @@ describe("suggest: files it counts", () => {
   });
 });
 
+// A hint, not an order: which worker runs the task decides much of the outcome.
+describe("worker hint", () => {
+  it("mentions what did well when the advice is to delegate", async () => {
+    await source("src/a.js", 40);
+
+    const text = formatSuggestion(await ask("Write tests for src/a.js"));
+
+    expect(text).toMatch(/Worker note: .*DeepSeek.*OpenCode/);
+    expect(text).not.toMatch(/kilo|do not use|avoid/i);
+  });
+
+  it("stays quiet otherwise", async () => {
+    await source("src/tiny.js", 4);
+
+    expect(formatSuggestion(await ask("Write tests for src/tiny.js"))).not.toContain("Worker note");
+  });
+});
+
 describe("formatSuggestion", () => {
   it("states the verdict, reasons and command", async () => {
     await source("src/a.js", 40);

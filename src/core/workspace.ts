@@ -126,6 +126,43 @@ export async function resetWorkspace(workspace: Workspace): Promise<void> {
   await git(["clean", "-fd"], workspace.worktree);
 }
 
+/** Everything the run changed, committed or only staged. */
+export async function changesSinceStart(workspace: Workspace): Promise<StagedChanges> {
+  await git(["add", "-A"], workspace.worktree);
+  const tip = (await git(["rev-parse", "HEAD"], workspace.repoRoot)).trim();
+  const base = (await git(["merge-base", tip, "HEAD"], workspace.worktree)).trim();
+
+  const files = (await git(["diff", "--cached", "--name-only", base], workspace.worktree))
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const stat = await git(["diff", "--cached", "--stat", base], workspace.worktree);
+  const diffstat = stat.split(/\r?\n/).filter((line) => line.trim() !== "").at(-1)?.trim();
+
+  return { files, diffstat: diffstat ?? "" };
+}
+
+export interface Snapshot {
+  head: string;
+  tree: string;
+}
+
+/** Remembers the worktree's contents, so a later worker pass can be undone. */
+export async function snapshotWorkspace(workspace: Workspace): Promise<Snapshot> {
+  await git(["add", "-A"], workspace.worktree);
+  return {
+    head: (await git(["rev-parse", "HEAD"], workspace.worktree)).trim(),
+    tree: (await git(["write-tree"], workspace.worktree)).trim(),
+  };
+}
+
+export async function restoreWorkspace(workspace: Workspace, snapshot: Snapshot): Promise<void> {
+  await git(["reset", "--soft", snapshot.head], workspace.worktree);
+  // Staged first, so that files the later pass created are removed too.
+  await git(["add", "-A"], workspace.worktree);
+  await git(["read-tree", "--reset", "-u", snapshot.tree], workspace.worktree);
+}
+
 export async function commitChanges(workspace: Workspace, message: string): Promise<boolean> {
   const staged = await git(["diff", "--cached", "--name-only"], workspace.worktree);
   if (staged.trim() === "") {
