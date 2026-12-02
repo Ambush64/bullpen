@@ -4,9 +4,9 @@ binary: opencode
 detect: "opencode --version"
 transport: native
 acp_agent: opencode
-command: ["opencode", "run", "--auto", "-m", "{model}", "{prompt}"]
+command: ["opencode", "run", "--auto", "-m", "{model}", "--format", "json", "{prompt}"]
 prompt_via: arg
-output: text
+output: jsonl
 cost_tier: local
 trains_on_data: no
 models:

@@ -14,7 +14,8 @@ Handle `$ARGUMENTS`:
   for a Markdown file, otherwise the task text in single quotes. Report the
   verdict and reasons; do not start the task.
 - Otherwise, use the Bullpen skill (`skills/bullpen/SKILL.md`): run one
-  `bullpen delegate --class ... --files ... --verify ... --goal ...` command and
-  follow its "Run" and "Result" sections.
+  `bullpen run --class ... --files ... --verify ... --goal ...` command (or
+  `bullpen delegate` for work you check before landing) and follow its "Run" and
+  "Result" sections.
 
 Do not include secrets, API keys, tokens or `.env` contents in a goal or brief.

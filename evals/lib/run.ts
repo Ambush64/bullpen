@@ -15,7 +15,7 @@ import { buildPrompt, type Arm, type EvalTask, type Flow } from "./tasks.js";
 import { killDescendants } from "./tree.js";
 import { prepareRun, removeRun, type RunSpace } from "./workspace.js";
 
-const CHECK_TIMEOUT_MS = 120_000;
+const CHECK_TIMEOUT_MS = 300_000;
 const REASON_LIMIT = 300;
 
 export interface BullpenRecord {
@@ -182,7 +182,9 @@ export async function runArm(task: EvalTask, arm: Arm, options: RunOptions): Pro
       arm,
       repeat: options.repeat,
       passed,
-      reason: reason || (passed ? "" : trim(checked.stderr) || "check failed"),
+      reason:
+        reason ||
+        (passed ? "" : trim(checked.stderr) || (checked.timedOut ? "the check timed out" : "check failed")),
       exit,
       usage,
       tokens: usage === null ? null : weightedTokens(usage),

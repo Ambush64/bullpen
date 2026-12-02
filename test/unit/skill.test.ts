@@ -17,9 +17,9 @@ describe("bullpen skill", () => {
   it("delegates and lands in one command, without a brief file", async () => {
     const skill = await read("skills/bullpen/SKILL.md");
 
-    expect(skill).toMatch(
-      /bullpen delegate --class \S+ --files \S+ --verify .+ --goal .+ && bullpen land latest --if-clean/,
-    );
+    expect(skill).toMatch(/^bullpen run --class \S+ --files \S+ --verify .+ --goal .+$/m);
+    // Chaining `land latest` could pick another run.
+    expect(skill).not.toContain("land latest");
   });
 
   // An extra turn would cost the tokens the advice is meant to protect.

@@ -54,6 +54,8 @@ export interface DelegateOptions {
   review?: boolean;
   /** Treats the brief as private whatever it says. */
   private?: boolean;
+  /** Chosen in advance by a background start, so it can be reported at once. */
+  runId?: string;
 }
 
 export interface DelegateResult {
@@ -92,6 +94,7 @@ type WorkerKind =
   | "timeout"
   | "rate_limited"
   | "auth"
+  | "unavailable"
   | "crash"
   | "missing";
 
@@ -166,18 +169,46 @@ function lastMeaningfulLine(text: string): string {
   return lines[lines.length - 1] ?? "";
 }
 
-function classifyFailure(backend: BackendDefinition, result: ProcessResult): string {
-  const haystack = `${result.stderr}\n${result.stdout}`.toLowerCase();
+export interface FailureClues {
+  stderr: string;
+  stdout: string;
+  /** Messages the worker reported as errors. */
+  errors: string[];
+  /** The backend's own words for "out of quota". */
+  cooldown: string[];
+}
+
+const RATE_LIMIT =
+  /\b429\b(?!:)|rate[ -]limit|too many requests|out of extra usage|quota (exceeded|exhausted)|usage limit|no credits|insufficient[ _]quota|credit balance/;
+/** The model is gone or not offered, so asking again cannot help. */
+const MODEL_GONE =
+  /model[ \w]{0,12}(unavailable|not found|not supported|does not exist)|no[ .-]route|unknown model|ProviderModelNotFound/i;
+const SIGN_IN =
+  /\b401\b(?!:)\s*(unauthori[sz]ed)?|\b403\b(?!:)\s*forbidden|\bunauthori[sz]ed\b|invalid api key|not logged in|authentication (failed|error|required)/;
+const CLUE_LINES = 20;
+
+const lastLines = (text: string, count: number): string =>
+  text.trim().split(/\r?\n/).slice(-count).join("\n");
+
+/**
+ * Why a worker failed, from its errors only. Its normal output holds the code it
+ * worked on, where "401" or "rate limit" mean nothing about the worker.
+ */
+export function classifyFailure(
+  clues: FailureClues,
+): "rate_limited" | "auth" | "unavailable" | "crash" {
+  let haystack = [lastLines(clues.stderr, CLUE_LINES), ...clues.errors].join("\n").trim();
+  // Some tools print their one error to stdout.
+  if (haystack === "") haystack = lastLines(clues.stdout, 5);
+  haystack = haystack.toLowerCase();
   if (
-    /(^|\D)429(\D|$)|rate limit|too many requests|out of extra usage|quota/.test(haystack) ||
-    backend.quota.cooldown_on.some((needle) => haystack.includes(needle.toLowerCase()))
+    RATE_LIMIT.test(haystack) ||
+    clues.cooldown.some((needle) => haystack.includes(needle.toLowerCase()))
   ) {
     return "rate_limited";
   }
-  if (/(401|403|unauthorized|invalid api key|not logged in|authentication)/.test(haystack)) {
-    return "auth";
-  }
-  return "crash";
+  if (SIGN_IN.test(haystack)) return "auth";
+  return MODEL_GONE.test(haystack) ? "unavailable" : "crash";
 }
 
 function failureSummary(
@@ -307,7 +338,12 @@ async function runAttempt(
   }
 
   if (result.exitCode !== 0 || errors.length > 0) {
-    const classified = classifyFailure(backend, result) as "rate_limited" | "auth" | "crash";
+    const classified = classifyFailure({
+      stderr: result.stderr,
+      stdout: result.stdout,
+      errors,
+      cooldown: backend.quota.cooldown_on,
+    });
     return {
       process: result,
       events: run.events,
@@ -411,7 +447,7 @@ async function delegateOne(
   }
   await excludeBullpenDir(repoRoot);
 
-  const runId = makeRunId();
+  const runId = options.runId ?? makeRunId();
   const attempts: AttemptRecord[] = plan.skipped.map((entry) => ({
     backend: entry.id,
     result: `skipped:${entry.reason}`,
@@ -538,7 +574,8 @@ async function delegateOne(
         });
         continue;
       }
-      if (outcome.kind === "missing") {
+      // A model that is gone fails the same way again; go to the next backend.
+      if (outcome.kind === "missing" || outcome.kind === "unavailable") {
         continue;
       }
 

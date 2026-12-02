@@ -103,6 +103,24 @@ switch (behavior) {
     break;
   }
 
+  case "slow": {
+    ensureTarget();
+    appendFileSync(target, "// fake edit\n", "utf8");
+    setTimeout(() => {
+      emit({ summary: "Slow but done.", risks: ["none"] });
+      process.exit(0);
+    }, 6000);
+    break;
+  }
+
+  case "silent": {
+    ensureTarget();
+    appendFileSync(target, "// fake edit\n", "utf8");
+    emit({ summary: "Done, without a word about risks." });
+    process.exit(0);
+    break;
+  }
+
   case "429": {
     process.stderr.write("Error: 429 rate limit exceeded: out of extra usage\n");
     process.exit(1);

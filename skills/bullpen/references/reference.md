@@ -14,7 +14,18 @@ include a runnable `verify` command. Never include secrets, API keys, tokens or
 
 `land` refuses during a merge, rebase, cherry-pick or revert, when the run
 changed nothing, and when another branch is checked out than the one the run
-started from (`--onto-current` overrides that last one).
+started from (`--onto-current` overrides that last one). If the branch has moved
+since the run started, verify runs again on the merged result first. `land
+latest` refuses while more than one successful run is waiting. `--if-clean` also
+refuses a run whose worker gave no risk list.
+
+## Long runs
+
+`delegate --background` takes one task, prints its run id and returns. `bullpen
+wait <run-id>` blocks for up to 540 seconds (`--timeout`), exits 2 if the run is
+still going, and with `--land` lands a clean result. `bullpen status` lists
+running ones. A running run cannot be discarded, and there is no cancel command:
+its `timeout_sec` ends it.
 
 ## Parallel runs
 

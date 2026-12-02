@@ -477,7 +477,14 @@ For the Phase 2 exit behavior, tests cover:
   README safety claims are corrected. Open from the reviews: re-verify at land,
   missing risk lists treated as clean, `land latest` with parallel runs,
   `--if-clean` and savings estimates, real isolation.
-- **Next:** OpenCode token counts (`--format json`), a real `revise`
+- **2026-12-01 - upgrades 1 to 3 and 5:** linked `bullpen` onto PATH; added
+  `bullpen run`, `delegate --background` and `bullpen wait`; landing reruns
+  verify when the branch moved, refuses a missing risk list and an ambiguous
+  `latest`; OpenCode backends read JSON events (real token counts, checked once
+  with the free DeepSeek model; `local` and `openrouter-free` not run); failures
+  are classified from error output only.
+- **Next:** try it on a real project (other classes and models, repeats), a real
+  sandbox, lock heartbeat for runs over 30 minutes, a real `revise`
   run, warm-cache fairness in the harness, repeats, other task
   classes and models, then real Codex/plugin
   validation and the remaining unverified backend shapes.

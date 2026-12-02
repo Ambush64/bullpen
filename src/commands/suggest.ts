@@ -42,6 +42,9 @@ function testScript(repoRoot: string): Promise<string> {
     .catch(() => '"<command>"');
 }
 
+/** The classes the skill lets `run` land by itself. */
+const SELF_LANDING: ReadonlySet<TaskClass> = new Set(["tests", "docs", "boilerplate", "explore"]);
+
 const quote = (value: string): string => (/\s/.test(value) ? `"${value}"` : value);
 
 /** Says whether a task is worth delegating, without calling any model. */
@@ -77,23 +80,35 @@ export async function suggest(options: SuggestOptions): Promise<Suggestion> {
   });
   if (assessment.verdict !== "delegate") return assessment;
 
+  const verb =
+    assessment.class !== null && SELF_LANDING.has(assessment.class) ? "run" : "delegate";
   const runnable = brief && brief.brief.files.length > 0 && brief.brief.verify !== "";
   if (runnable) {
-    return { ...assessment, command: `bullpen delegate --brief ${quote(options.file ?? "")}` };
+    return { ...assessment, command: `bullpen ${verb} --brief ${quote(options.file ?? "")}` };
   }
   const targets = (files?.length ? files : assessment.targets).join(",");
   return {
     ...assessment,
-    command: `bullpen delegate --class ${assessment.class} --files ${
+    command: `bullpen ${verb} --class ${assessment.class} --files ${
       targets || "<paths the worker may change>"
     } --verify ${await testScript(repoRoot)} --goal "<2-5 sentences>"`,
   };
 }
 
 /** From the runs in README, "When to delegate"; update it as they change. */
-const WORKER_NOTE =
-  "Worker note: results depend on the worker. In our small test-writing trials, " +
-  "DeepSeek on OpenCode did well; leaving --backend out tries OpenCode first.";
+const WORKER_NOTE = [
+  "Worker note: only a suggestion; use any worker you like. Results depend on it",
+  "(two real tasks, one or two runs each).",
+  "Suggested: GLM flash (--backend opencode --model openrouter/~z-ai/glm-flash-latest,",
+  "needs an OpenRouter key) or DeepSeek flash on OpenCode when its free quota is open.",
+  "Related smaller or cheaper models (glm-5.3-flash, deepseek-v4-flash, other",
+  "*-flash and *-lite models) are untested here; they may do for small, simple tasks",
+  "but are likelier to miss things, so check the result before landing.",
+  "Slower but passed a refactor: flint-40b-free, seaglass-alpha-free (13+ min).",
+  "Not recommended from our runs: nemotron-3.5-lightning-free (changed nothing),",
+  "beam-free (unavailable). Kilo's default model may be a paid one; give it",
+  "--model kilo/kilo-auto/free.",
+].join("\n");
 
 const VERDICTS: Record<Assessment["verdict"], string> = {
   delegate: "delegate",

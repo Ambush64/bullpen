@@ -30,8 +30,10 @@ and cross-cutting changes without tests.
 One command. No `cd`, heredoc, brief file or `doctor` first:
 
 ```bash
-bullpen delegate --class tests --files test/a.test.js,test/b.test.js --verify "npm test" --goal "Write node:test tests for src/a.js and src/b.js covering boundaries and invalid input. Do not change the source." && bullpen land latest --if-clean
+bullpen run --class tests --files test/a.test.js,test/b.test.js --verify "npm test" --goal "Write node:test tests for src/a.js and src/b.js covering boundaries and invalid input. Do not change the source."
 ```
+
+`run` delegates, then lands that run if it succeeded and reports no risks.
 
 - `--class`: tests, refactor, migration, boilerplate, docs, explore, bugfix or review.
 - `--files`: every path the worker may change.
@@ -39,10 +41,12 @@ bullpen delegate --class tests --files test/a.test.js,test/b.test.js --verify "n
 - `--goal`: 2-5 sentences saying the outcome, what must be covered and what must
   not change. The worker reads the code, so do not restate it. Leave out double
   quotes, backticks, `$` and secrets.
-- Chain `land` only for tests, docs, boilerplate and explore. For other classes
-  run `delegate` alone, check the diff, then `bullpen land <run-id>`.
-- Runs take minutes: give the command a 10 minute timeout.
-- In PowerShell 5.1 replace `&& X` with `; if ($?) { X }`.
+- Use `run` for tests, docs, boilerplate and explore. For other classes use
+  `bullpen delegate` with the same options, check the diff, then
+  `bullpen land <run-id>`.
+- Runs take minutes: give the command a 10 minute timeout. For work that may
+  take longer use `bullpen delegate --background` (same options), then
+  `bullpen wait <run-id> --land` until it stops saying "still running".
 - Add `--private` if the code must not reach a backend that trains on data.
 
 ## Result
@@ -61,8 +65,7 @@ Read the full diff for auth, crypto, payments, migrations or dependency changes.
 
 ## Review before landing
 
-When asked to review, or when a missed case would matter: run `delegate` without
-`land`, read `git diff HEAD...bullpen/<run-id>` and the source it concerns, and
+When asked to review, or when a missed case would matter: use `delegate`, read `git diff HEAD...bullpen/<run-id>` and the source it concerns, and
 look for untested conditions or wrong behaviour.
 
 - Gaps: `bullpen revise <run-id> --feedback "<each missing case>"`, once.

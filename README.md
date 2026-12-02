@@ -40,11 +40,20 @@ git clone <your-fork-url> bullpen
 cd bullpen
 npm install
 npm run build
-npm link          # optional: makes `bullpen` available on PATH
+npm link          # puts `bullpen` on your PATH, from this folder
 bullpen doctor
 ```
 
-Node >= 20 is required.
+Node >= 20 is required. Then, once in each project where you want it:
+
+```bash
+cd your-project
+bullpen init --claude   # or --codex, --opencode
+```
+
+The link points at this folder: after pulling changes run `npm run build`, and
+`init --claude --force` to refresh a project's copy of the skill. Remove the link
+with `npm rm -g agentbullpen`.
 
 ## Usage
 
@@ -53,9 +62,11 @@ bullpen doctor                 # detect, auth smoke test, cooldown state (10 min
 bullpen doctor --quiet         # one line, or only problems
 bullpen backends
 
-# one command, no brief file:
-bullpen delegate --class tests --files test/a.test.js --verify "npm test" --goal "Write tests for src/a.js."
-bullpen land latest --if-clean # land it unless the run reports risks
+# one command, no brief file; lands the result if it is clean:
+bullpen run --class tests --files test/a.test.js --verify "npm test" --goal "Write tests for src/a.js."
+# the same task without landing, and in the background:
+bullpen delegate --class tests --files test/a.test.js --verify "npm test" --goal "..." --background
+bullpen wait <run-id>          # --land to land it if clean; exit 2 while running
 bullpen suggest --file task.md # is this worth delegating?
 bullpen revise <run-id> --feedback "..." # send your review back to the worker
 # --review gives a test task a second worker pass (off by default, slow)
@@ -143,8 +154,9 @@ per task, the review setup once):
   did not find the missed bug, and chose to fix small points itself instead of
   using `bullpen revise`, so `revise` has not been run with a real worker.
 - Leave `--backend` out: the automatic chain for tests tries OpenCode first.
-- Token counts for OpenCode workers are character estimates and far too low, so
-  `bullpen report` understates its savings.
+- In the runs above, OpenCode worker tokens were character estimates and far too
+  low. Bullpen now reads the real counts from OpenCode's events (one run: 9,371).
+  The "avoided" figure in `bullpen report` is still a formula, not a measurement.
 
 - Only one task under about 100 lines has been measured, once. Its Bullpen run
   went first and paid to fill an empty prompt cache (roughly 9,000 tokens more
@@ -152,6 +164,39 @@ per task, the review setup once):
   lower limit.
 - Opus, higher efforts and other task types are untested.
 - Claude alone varied by more than half between runs of the same small task.
+
+### Real project trials (Claude Sonnet, low effort)
+
+Two tasks on a copy of Bullpen itself, two runs each: tests for `src/core/verify.ts`
+(a hidden check runs the tests against five seeded bugs) and a refactor that
+moves five functions out of `src/commands/delegate.ts` (checked by type check and
+tests). Claude tokens, weighted as above; every run passed unless noted.
+
+| Worker | Test-writing | Refactor |
+| --- | --- | --- |
+| Claude alone | 31,284 and 31,545 | 46,565 and 54,947 |
+| GLM flash (OpenCode, OpenRouter) | 28,366 and 15,483 (9% to 51% fewer) | 24,493 and 15,762 (47% to 71% fewer) |
+| Kilo free model | 48,085 and 13,344 | 47,856 (the other run was invalid) |
+
+GLM flash cost $0.05 to $0.09 a run against $0.15 to $0.21 alone, but took 5 to
+12 minutes against 1 to 2. Before this, delegation failed outright in every run
+because the free OpenCode quota was spent and Kilo's default model was an
+OpenAI one with no credit; Claude then did the work itself and Bullpen cost
+more. Two lessons: give Kilo `--model kilo/kilo-auto/free`, and expect a free
+quota to run out.
+
+Workers run without Claude on the same two tasks (a pass means the hidden check):
+
+| Worker | Refactor | Test-writing |
+| --- | --- | --- |
+| GLM flash (OpenRouter) | passed, 296s | passed, 495s |
+| flint-40b-free (OpenCode) | passed, 775s | not finished in 15 min |
+| seaglass-alpha-free (OpenCode) | passed, 757s | not finished in 15 min |
+| aider, free DeepSeek (TokenRouter) | passed, 896s | failed: its tests fail on the real code |
+| nemotron-3.5-lightning-free | failed: changed nothing | failed |
+| beam-free | model unavailable | model unavailable |
+
+These are one or two runs each. `bullpen suggest` names these as suggestions.
 - Worker tokens are not counted above (46,000 to 173,000 on the free model).
 - Bullpen took about 2.5 to 8 times longer.
 - A passing verify command does not prove quality. Two Bullpen runs passed
@@ -262,9 +307,11 @@ What Bullpen does:
   secrets.
 - Never pushes or adds remotes itself.
 
-Landing merges what passed verify when the run finished; it does not run verify
-again on the merged result. A worker that reports no risks is taken at its word
-by `--if-clean`, apart from the file list check.
+If your branch has moved since a run started, landing first merges into a
+throwaway worktree and runs verify there; a failure or conflict leaves your tree
+untouched. `run` and `--if-clean` leave a run for you when the worker reports
+risks or gives no risk list. A worker that writes "none" is taken at its word,
+apart from the file list check, and a weak verify command proves little.
 
 See `ROADMAP.md` for the full handoff/roadmap and `docs/backendfindings.md` for
 the verified backend flags.

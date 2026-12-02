@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { git, gitOrNull } from "../util/git.js";
+import { runVerify } from "./verify.js";
 import { toPosix } from "../util/paths.js";
 
 export type RunState = "pending" | "landed" | "discarded";
@@ -266,6 +267,41 @@ async function assertNothingInProgress(repoRoot: string): Promise<void> {
 export interface LandRunOptions {
   /** Land on the checked-out branch even if the run started elsewhere. */
   ontoCurrent?: boolean;
+  /** Run again on the combined result when the branch has moved since the run. */
+  verify?: { cmd: string; timeoutMs: number };
+}
+
+/**
+ * Merges into a throwaway worktree and runs verify there, so that a failure or a
+ * conflict never touches the user's working tree.
+ */
+async function verifyMerged(
+  workspace: Workspace,
+  head: string,
+  verify: NonNullable<LandRunOptions["verify"]>,
+): Promise<void> {
+  const { repoRoot, runId, branch } = workspace;
+  const trial = `${workspace.worktree}-merge`;
+  await git(["worktree", "add", "--detach", trial, head], repoRoot);
+  try {
+    try {
+      await git(["merge", "--no-ff", "--no-commit", branch], trial);
+    } catch (error) {
+      throw new WorkspaceError(
+        `run ${runId} conflicts with the current branch and was not landed: ${
+          (error as Error).message
+        }`,
+      );
+    }
+    const result = await runVerify(verify.cmd, trial, verify.timeoutMs);
+    if (result.exit_code !== 0) {
+      throw new WorkspaceError(
+        `verify failed on the merged result (exit ${result.exit_code}), so run ${runId} was not landed:\n${result.tail.slice(-800)}`,
+      );
+    }
+  } finally {
+    await gitOrNull(["worktree", "remove", "--force", trial], repoRoot);
+  }
 }
 
 export async function landRun(
@@ -318,6 +354,12 @@ export async function landRun(
         checkedOut ? `"${checkedOut}"` : "a detached HEAD"
       } is checked out; switch back, or pass --onto-current`,
     );
+  }
+
+  if (options.verify && base) {
+    const head = await git(["rev-parse", "HEAD"], repoRoot);
+    // An unmoved branch would merge into exactly what verify already passed.
+    if (head !== base.commit) await verifyMerged(workspace, head, options.verify);
   }
 
   try {

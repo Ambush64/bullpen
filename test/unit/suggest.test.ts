@@ -38,7 +38,7 @@ describe("suggest: size", () => {
 
     expect(result).toMatchObject({ verdict: "delegate", class: "tests", expectedLines: 100 });
     expect(result.command).toBe(
-      'bullpen delegate --class tests --files test/shipping.test.js --verify "npm test" --goal "<2-5 sentences>"',
+      'bullpen run --class tests --files test/shipping.test.js --verify "npm test" --goal "<2-5 sentences>"',
     );
   });
 
@@ -132,6 +132,16 @@ describe("suggest: work to keep", () => {
   });
 });
 
+describe("suggest: command", () => {
+  it("proposes reviewing before landing for riskier classes", async () => {
+    await source("src/a.js", 300);
+
+    const result = await ask("Refactor src/a.js, about 200 lines");
+
+    expect(result.command).toMatch(/^bullpen delegate --class refactor/);
+  });
+});
+
 describe("suggest: task files", () => {
   it("uses a brief's class, files and verify, and suggests running it", async () => {
     await source("src/a.js", 60);
@@ -144,7 +154,7 @@ describe("suggest: task files", () => {
     const result = await suggest({ file: brief, repo });
 
     expect(result).toMatchObject({ class: "tests", verdict: "delegate", expectedLines: 300 });
-    expect(result.command).toBe(`bullpen delegate --brief ${brief}`);
+    expect(result.command).toBe(`bullpen run --brief ${brief}`);
   });
 
   it("reads a plain Markdown prompt", async () => {
@@ -188,13 +198,16 @@ describe("suggest: files it counts", () => {
 
 // A hint, not an order: which worker runs the task decides much of the outcome.
 describe("worker hint", () => {
-  it("mentions what did well when the advice is to delegate", async () => {
+  it("says which workers passed and which to leave alone when the advice is to delegate", async () => {
     await source("src/a.js", 40);
 
     const text = formatSuggestion(await ask("Write tests for src/a.js"));
 
-    expect(text).toMatch(/Worker note: .*DeepSeek.*OpenCode/);
-    expect(text).not.toMatch(/kilo|do not use|avoid/i);
+    expect(text).toMatch(/Worker note: only a suggestion/);
+    expect(text).toMatch(/Suggested: .*GLM flash.*DeepSeek/s);
+    expect(text).toMatch(/smaller or cheaper models.*untested/s);
+    expect(text).toMatch(/Not recommended .*nemotron.*beam/s);
+    expect(text).toContain("--model");
   });
 
   it("stays quiet otherwise", async () => {
@@ -212,6 +225,6 @@ describe("formatSuggestion", () => {
 
     expect(text).toContain("Suggestion: delegate");
     expect(text).toContain("- ");
-    expect(text).toContain("Run: bullpen delegate --class tests");
+    expect(text).toContain("Run: bullpen run --class tests");
   });
 });

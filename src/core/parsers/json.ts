@@ -1,4 +1,4 @@
-import { parseText } from "./text.js";
+import { extractSections, parseText } from "./text.js";
 import type { NormalizedEvent } from "./types.js";
 
 interface LooseObject {
@@ -91,10 +91,11 @@ export function parseJson(stdout: string): NormalizedEvent[] {
       events.push({ type: "text", text: body });
     }
 
-    const summary = firstString(item, ["summary"]);
+    const sections = body ? extractSections(body) : undefined;
+    const summary = firstString(item, ["summary"]) ?? sections?.summary;
     const risks = Array.isArray(item.risks)
       ? item.risks.filter((risk): risk is string => typeof risk === "string")
-      : [];
+      : (sections?.risks ?? []);
     if (summary || risks.length > 0) {
       events.push({
         type: "done",
