@@ -1,0 +1,13 @@
+{
+  "name": "bullpen",
+  "displayName": "Bullpen",
+  "version": "0.1.0",
+  "description": "Delegate bounded coding tasks to cheaper agent CLIs in isolated git worktrees.",
+  "author": {
+    "name": "Bullpen contributors"
+  },
+  "homepage": "https://github.com/Ambush64/bullpen",
+  "repository": "https://github.com/Ambush64/bullpen",
+  "license": "MIT",
+  "keywords": ["agent", "delegation", "worktree", "tokens", "router"]
+}
