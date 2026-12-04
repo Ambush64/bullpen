@@ -2,7 +2,7 @@
   "name": "bullpen",
   "displayName": "Bullpen",
   "version": "0.1.0",
-  "description": "Delegate bounded coding tasks to cheaper agent CLIs in isolated git worktrees.",
+  "description": "Delegate bounded coding tasks to cheaper agent CLIs in isolated git worktrees. When you delegate, your request is passed on and another AI model writes the answer. Depending on the worker, it is run by OpenCode (Anomaly), Kilo Code, OpenRouter and its model providers, OpenAI, Moonshot AI, Google, Alibaba, Mistral AI or Anthropic, or runs locally with Ollama.",
   "author": {
     "name": "Bullpen contributors"
   },

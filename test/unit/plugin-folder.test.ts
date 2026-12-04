@@ -62,6 +62,42 @@ describe("directory plugin folder", () => {
     expect(readme).not.toMatch(/npm |curl |git clone|\$[A-Z_]+/);
   });
 
+  // The directory requires saying that another model writes the answer, and whose.
+  it("names who runs the other models, in the readme and the listing", async () => {
+    const readme = await text("plugin/README.md");
+    const { description } = JSON.parse(await text("plugin/.claude-plugin/plugin.json"));
+
+    expect(readme).toMatch(/another AI model writes/i);
+    expect(description).toMatch(/another AI model writes/i);
+    for (const who of [
+      "Anomaly",
+      "Kilo Code",
+      "OpenRouter",
+      "OpenAI",
+      "Moonshot AI",
+      "Google",
+      "Alibaba",
+      "Mistral AI",
+      "Anthropic",
+      "Ollama",
+    ]) {
+      expect(readme).toContain(who);
+    }
+    for (const who of ["Anomaly", "Kilo Code", "OpenRouter", "OpenAI", "Google"]) {
+      expect(description).toContain(who);
+    }
+  });
+
+  // A new worker definition must be added to the notice.
+  it("has a notice row for every worker", async () => {
+    const readme = await text("plugin/README.md");
+    const ids = (await readdir(path.join(packageRoot(), "backends")))
+      .map((file) => file.replace(/\.yaml$/, ""))
+      .filter((id) => id !== "fake");
+
+    for (const id of ids) expect(readme).toContain(`\`${id}\``);
+  });
+
   it("has a square PNG icon the directory accepts", async () => {
     const png = await readFile(path.join(folder, ".claude-plugin", "icon.png"));
 
