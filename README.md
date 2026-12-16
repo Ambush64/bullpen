@@ -33,6 +33,19 @@ unverified backends.
 See [`ROADMAP.md`](ROADMAP.md) for the detailed what-is-done / what-is-left
 handoff, backend matrix, known deviations and agent quick-start.
 
+## The `directory` branch
+
+The `directory` branch is not a development branch. It holds only the files
+of [`plugin/`](plugin/), at the branch root, and exists so the Claude plugin
+directory can validate a folder with nothing else in it (no hooks, no
+`package.json`, no scripts). Do not commit to it by hand; edit `plugin/` on
+`phase3` and regenerate it:
+
+```bash
+git subtree split --prefix=plugin -b directory
+git push --force origin directory
+```
+
 ## Install from source
 
 ```bash
