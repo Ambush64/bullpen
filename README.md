@@ -42,3 +42,11 @@ models may train on it. Do not delegate code you may not share.
 - `/bullpen on`, `off` and `status` control Bullpen mode.
 
 Bullpen is prealpha.
+
+## About this branch
+
+This `directory` branch holds only the plugin files: the manifest, icon,
+command, skill, licence and this readme. It is generated from the `plugin/`
+folder of the `phase3` branch, so changes are made there, not here. The
+Bullpen command line tool is not in this branch; its source is at
+https://github.com/Ambush64/bullpen.
