@@ -1,11 +1,11 @@
 ---
 name: bullpen
-description: Delegate bounded coding tasks to cheaper or free agent CLIs ("delegate", "offload", "save tokens", "bullpen", "have a cheaper agent do"). Use when the bullpen mode flag is ON and the task matches the delegate list below.
+description: Delegate bounded coding tasks to cheaper or free worker CLIs ("delegate", "offload", "save tokens", "bullpen", "have a cheaper agent do"). Use when the bullpen mode flag is ON and the task matches the delegate list below.
 ---
 
 # Bullpen
 
-A cheaper worker agent does one bounded task in an isolated git worktree. You
+A cheaper worker does one bounded task in an isolated git worktree. You
 save tokens only if you spend few: do not read the source, the brief template,
 the diff or report.json unless a step below says to.
 
@@ -29,8 +29,8 @@ and cross-cutting changes without tests.
 
 One command. No `cd`, heredoc, brief file or `doctor` first:
 
-```bash
-bullpen run --class tests --files test/a.test.js,test/b.test.js --verify "npm test" --goal "Write node:test tests for src/a.js and src/b.js covering boundaries and invalid input. Do not change the source."
+```
+bullpen run --class tests --files test/a.test.js,test/b.test.js --verify "<the project's test command>" --goal "Write tests for src/a.js and src/b.js covering boundaries and invalid input. Do not change the source."
 ```
 
 `run` delegates, then lands that run if it succeeded and reports no risks.
@@ -40,7 +40,7 @@ bullpen run --class tests --files test/a.test.js,test/b.test.js --verify "npm te
 - `--backend <id>`: only to pin a worker; leave it out to route automatically.
 - `--goal`: 2-5 sentences saying the outcome, what must be covered and what must
   not change. The worker reads the code, so do not restate it. Leave out double
-  quotes, backticks, `$` and secrets.
+  quotes, backticks, dollar signs and secrets.
 - Use `run` for tests, docs, boilerplate and explore. For other classes use
   `bullpen delegate` with the same options, check the diff, then
   `bullpen land <run-id>`.
@@ -75,8 +75,8 @@ Then `bullpen land <run-id>`.
 
 ## Never
 
-Delegate secrets or `.env` contents. Push, add remotes or publish. Land a run
+Delegate secrets. Push, add remotes or publish. Land a run
 that did not succeed.
 
-Brief files, parallel runs, token measurement, setup and limits:
+Brief files, parallel runs, usage measurement and limits:
 `references/reference.md`.

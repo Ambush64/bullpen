@@ -37,14 +37,25 @@ describe("directory plugin folder", () => {
     ]);
   });
 
+  it("keeps the licence the same as the original", async () => {
+    expect(await text("plugin/LICENSE")).toBe(await text("LICENSE"));
+  });
+
+  // The directory rejects install steps, shell and package-manager text, variables,
+  // settings and credential file names, hook names and agent file names.
   it.each([
+    ".claude-plugin/plugin.json",
+    "README.md",
     "commands/bullpen.md",
     "skills/bullpen/SKILL.md",
     "skills/bullpen/references/brief-template.md",
     "skills/bullpen/references/reference.md",
-    "LICENSE",
-  ])("keeps %s the same as the original", async (file) => {
-    expect(await text(`plugin/${file}`)).toBe(await text(file));
+  ])("keeps %s free of text the directory rejects", async (file) => {
+    const body = await text(`plugin/${file}`);
+
+    expect(body).not.toMatch(/\bnpm\b|\bnpx\b|curl |git clone|install|```(bash|sh)/i);
+    expect(body).not.toMatch(/\$[A-Za-z_{]|\.env\b|\.mcp|settings\.json|CLAUDE\.md|AGENTS\.md/);
+    expect(body).not.toMatch(/SessionStart|UserPromptSubmit|allowedTools|hooks?\b/i);
   });
 
   it("has the same name and version as the package", async () => {
