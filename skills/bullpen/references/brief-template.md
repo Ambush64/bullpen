@@ -7,9 +7,9 @@ Copy this into `brief.md`. Bullpen rejects a brief without `files` or `verify`.
 title: Add unit tests for src/billing/invoice.ts
 class: tests            # tests | refactor | migration | boilerplate | docs | explore | bugfix | review
 files: [src/billing/invoice.ts, test/billing/]
-verify: npm test -- test/billing
+verify: <the project's test command> test/billing
 timeout_sec: 900
-privacy: normal         # normal | private (excludes backends that may train on data))
+privacy: normal         # normal | private (excludes backends that may train on data)
 max_cost_usd: 0         # 0 = free backends only
 ---
 ## Goal
@@ -26,7 +26,7 @@ line items, rounding, and the tax-exempt path. Do not change production code.
 
 ## Done when
 
-- `npm test -- test/billing` passes.
+- The verify command passes.
 - Every new test fails if the corresponding branch in `invoice.ts` is removed.
 
 ## Output
@@ -56,7 +56,7 @@ At most 120 words: what changed, what you verified, what the reviewer must know.
 ## Good vs bad
 
 - Good: "Add tests for `applyDiscount` in `src/billing/discount.ts`; verify with
-  `npm test -- test/billing/discount`."
+  the test command limited to that file."
 - Bad: "Fix the billing stuff we discussed." (not self-contained)
 - Bad: "Refactor the whole repo." (not file-scoped)
-- Bad: any brief containing a key, token, password or `.env` contents.
+- Bad: any brief containing a key, password or other secret.

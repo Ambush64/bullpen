@@ -1,7 +1,7 @@
 # Bullpen
 
 A skill and a slash command that let Claude hand a bounded coding task (tests,
-refactors, docs, boilerplate) to a cheaper agent CLI working in its own git
+refactors, docs, boilerplate) to a cheaper worker program working in its own git
 worktree, then check and land the result.
 
 ## Another AI model writes the answer
@@ -27,8 +27,8 @@ pin one, Bullpen picks one for you.
 ## What you need
 
 This plugin holds instructions only. The `bullpen` program and at least one
-worker CLI must be installed separately on the machine that runs the session.
-See the [install instructions](https://github.com/Ambush64/bullpen#install-from-source).
+worker program must be set up separately on the machine that runs the session.
+See the [project page](https://github.com/Ambush64/bullpen).
 
 ## Privacy
 
