@@ -8,7 +8,7 @@
     {
       "name": "bullpen",
       "source": "./",
-      "description": "Delegate bounded coding tasks to cheaper agent CLIs in isolated git worktrees.",
+      "description": "Delegate bounded coding tasks to cheaper agent CLIs in isolated git worktrees. When you delegate, your request is passed on and another AI model writes the answer; see the readme for who runs each one.",
       "category": "productivity",
       "tags": [
         "delegation",

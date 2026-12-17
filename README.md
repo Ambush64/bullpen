@@ -33,6 +33,22 @@ unverified backends.
 See [`ROADMAP.md`](ROADMAP.md) for the detailed what-is-done / what-is-left
 handoff, backend matrix, known deviations and agent quick-start.
 
+## Install as a Claude plugin
+
+The default branch is a plugin marketplace, so it installs straight from
+GitHub. In Claude Code:
+
+```
+/plugin marketplace add Ambush64/bullpen
+/plugin install bullpen@bullpen
+```
+
+In the Claude desktop app: Plugins, Add marketplace, enter `Ambush64/bullpen`,
+then add and enable the `bullpen` plugin. The plugin holds only instructions;
+it still needs the `bullpen` program and a worker (see below). When you
+delegate, your request is passed to another AI model, run by the provider of the
+worker you choose (see [`plugin/README.md`](plugin/README.md)).
+
 ## The `directory` branch
 
 The `directory` branch is not a development branch. It holds only the files
